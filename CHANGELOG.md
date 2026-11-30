@@ -5,6 +5,13 @@ Todas as mudanças relevantes do projeto ficam registradas neste arquivo.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.9.1] - 2026-11-30
+
+### Corrigido
+
+- As imagens dos serviços aplicam as correções de segurança do Debian no build (CVE na `libzstd1`).
+- O `check-yaml` do pre-commit aceita as tags do Docker Compose usadas no `docker-compose.prod.yml`.
+
 ## [0.9.0] - 2026-11-30
 
 ### Adicionado

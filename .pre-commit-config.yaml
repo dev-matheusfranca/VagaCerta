@@ -8,6 +8,8 @@ repos:
       - id: end-of-file-fixer
       - id: check-yaml
         exclude: ^deploy/helm/vagacerta/templates/
+        # As tags do Compose (!reset) no docker-compose.prod.yml não são YAML padrão.
+        args: [--unsafe]
       - id: check-json
       - id: check-merge-conflict
       - id: check-added-large-files
