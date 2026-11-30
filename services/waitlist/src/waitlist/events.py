@@ -3,7 +3,7 @@ from typing import Literal
 from uuid import UUID, uuid4
 
 from opentelemetry import propagate
-from pydantic import AwareDatetime, BaseModel
+from pydantic import AliasChoices, AwareDatetime, BaseModel, ConfigDict, Field
 
 from waitlist.models import Offer, OutboxEvent
 
@@ -12,14 +12,21 @@ WAITLIST_TOPIC = "waitlist.events"
 
 
 class FreedSlot(BaseModel):
+    model_config = ConfigDict(validate_by_name=True)
+
     booking_id: UUID
-    professional_id: UUID
-    starts_at: AwareDatetime
+    # Na remarcação, o horário liberado é o anterior.
+    professional_id: UUID = Field(
+        validation_alias=AliasChoices("previous_professional_id", "professional_id")
+    )
+    starts_at: AwareDatetime = Field(
+        validation_alias=AliasChoices("previous_starts_at", "starts_at")
+    )
 
 
-class BookingCancelled(BaseModel):
+class SlotFreed(BaseModel):
     event_id: UUID
-    type: Literal["booking.cancelled"]
+    type: Literal["booking.cancelled", "booking.rescheduled"]
     data: FreedSlot
 
 
@@ -43,6 +50,7 @@ def offer_event(offer: Offer, type: str) -> OutboxEvent:
                 "expires_at": offer.expires_at.isoformat(),
                 "customer_name": offer.entry.customer_name,
                 "customer_email": offer.entry.customer_email,
+                "customer_phone": offer.entry.customer_phone,
                 **offer.entry.details,
             },
         },
