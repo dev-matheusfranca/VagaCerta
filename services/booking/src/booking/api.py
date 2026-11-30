@@ -6,7 +6,19 @@ from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from opentelemetry import metrics
-from sqlalchemy import ColumnElement, and_, func, or_, select, update
+from sqlalchemy import (
+    ARRAY,
+    ColumnElement,
+    RowMapping,
+    Select,
+    String,
+    and_,
+    func,
+    or_,
+    select,
+    update,
+)
+from sqlalchemy.dialects.postgresql import aggregate_order_by
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -63,10 +75,42 @@ def check_owner(claims: Claims, business_id: UUID) -> None:
         raise HTTPException(403, "Você não tem acesso a este estabelecimento")
 
 
+async def get_business_or_404(catalog: CatalogClient, business_id: UUID) -> Business:
+    business = await catalog.get_business(business_id)
+    if business is None:
+        raise HTTPException(404, "Estabelecimento não encontrado")
+    return business
+
+
 def occupies_slot(now: datetime) -> ColumnElement[bool]:
     return or_(
         models.Booking.status == "confirmed",
         and_(models.Booking.status == "held", models.Booking.hold_expires_at > now),
+    )
+
+
+def overlapping_bookings(
+    professional_id: UUID, start: datetime, end: datetime, now: datetime
+) -> Select[datetime, datetime]:
+    return select(models.Booking.starts_at, models.Booking.ends_at).where(
+        models.Booking.professional_id == professional_id,
+        occupies_slot(now),
+        models.Booking.starts_at < end,
+        models.Booking.ends_at > start,
+    )
+
+
+def overlapping_blocks(
+    business_id: UUID, professional_id: UUID, start: datetime, end: datetime
+) -> Select[datetime, datetime]:
+    return select(models.TimeBlock.starts_at, models.TimeBlock.ends_at).where(
+        models.TimeBlock.business_id == business_id,
+        or_(
+            models.TimeBlock.professional_id == professional_id,
+            models.TimeBlock.professional_id.is_(None),
+        ),
+        models.TimeBlock.starts_at < end,
+        models.TimeBlock.ends_at > start,
     )
 
 
@@ -82,47 +126,75 @@ async def get_availability(
     business, professional, service = await load_schedule(
         catalog, business_id, professional_id, service_id
     )
+    if not business.active:
+        return {"slots": []}
     tz = ZoneInfo(business.timezone)
     day_start = datetime.combine(date, time(), tz)
+    day_end = day_start + timedelta(days=1)
     now = datetime.now(UTC)
-    busy = await session.execute(
-        select(models.Booking.starts_at, models.Booking.ends_at).where(
-            models.Booking.professional_id == professional_id,
-            occupies_slot(now),
-            models.Booking.starts_at < day_start + timedelta(days=1),
-            models.Booking.ends_at > day_start,
-        )
+    # O intervalo entre atendimentos ocupa a agenda antes e depois de cada agendamento.
+    buffer = timedelta(minutes=business.buffer_minutes)
+    bookings = await session.execute(
+        overlapping_bookings(professional_id, day_start - buffer, day_end + buffer, now)
     )
+    blocks = await session.execute(
+        overlapping_blocks(business_id, professional_id, day_start, day_end)
+    )
+    busy = [(s - buffer, e + buffer) for s, e in bookings] + [(s, e) for s, e in blocks]
     slots = available_slots(
         date,
         tz,
         professional.periods_on(date),
         timedelta(minutes=service.duration_minutes),
-        list(busy.all()),
-        now,
+        busy,
+        now + timedelta(minutes=business.min_advance_minutes),
+        now + timedelta(days=business.max_advance_days),
     )
     return {"slots": slots}
 
 
-async def reserve(
-    data: schemas.BookingIn, session: AsyncSession, catalog: CatalogClient, **fields: Any
-) -> tuple[models.Booking, Business, Professional, Service]:
+async def check_slot(
+    session: AsyncSession,
+    catalog: CatalogClient,
+    business_id: UUID,
+    professional_id: UUID,
+    service_id: UUID,
+    starts_at: datetime,
+    *,
+    by_owner: bool = False,
+    booking_id: UUID | None = None,
+) -> tuple[Business, Professional, Service, datetime]:
+    """Confere se o horário pode ser ocupado e trava a agenda do profissional até o commit.
+
+    O dono encaixa sem as regras de antecedência e janela; expediente e conflito valem sempre.
+    """
     business, professional, service = await load_schedule(
-        catalog, data.business_id, data.professional_id, data.service_id
+        catalog, business_id, professional_id, service_id
     )
+    if not business.active:
+        raise HTTPException(422, "Este estabelecimento não está recebendo agendamentos no momento")
+    now = datetime.now(UTC)
+    earliest = now + timedelta(minutes=business.min_advance_minutes)
+    latest = now + timedelta(days=business.max_advance_days)
+    if not by_owner and not earliest <= starts_at <= latest:
+        raise HTTPException(
+            422,
+            f"Agende com pelo menos {business.min_advance_minutes} minutos de antecedência e "
+            f"até {business.max_advance_days} dias à frente",
+        )
     tz = ZoneInfo(business.timezone)
-    day = data.starts_at.astimezone(tz).date()
+    day = starts_at.astimezone(tz).date()
     duration = timedelta(minutes=service.duration_minutes)
     open_slots = available_slots(
-        day, tz, professional.periods_on(day), duration, busy=[], now=datetime.now(UTC)
+        day, tz, professional.periods_on(day), duration, [], now, starts_at
     )
-    if data.starts_at not in open_slots:
+    if starts_at not in open_slots:
         raise HTTPException(422, "Horário fora do expediente do profissional ou já passou")
 
     # Inserções simultâneas na exclusion constraint podem entrar em deadlock no PostgreSQL. Um lock
     # por profissional, liberado no commit, põe na fila as tentativas de agendar com a mesma pessoa.
     await session.execute(
-        select(func.pg_advisory_xact_lock(func.hashtextextended(str(data.professional_id), 0)))
+        select(func.pg_advisory_xact_lock(func.hashtextextended(str(professional_id), 0)))
     )
     # Reservas vencidas não podem continuar bloqueando o horário na constraint do banco.
     await session.execute(
@@ -130,10 +202,43 @@ async def reserve(
         .where(models.Booking.status == "held", models.Booking.hold_expires_at <= func.now())
         .values(status="released")
     )
+    ends_at = starts_at + duration
+    if await session.scalar(
+        select(overlapping_blocks(business_id, professional_id, starts_at, ends_at).exists())
+    ):
+        raise HTTPException(409, "Esse horário está bloqueado na agenda")
+    # A exclusion constraint não conhece o intervalo entre atendimentos; o lock acima garante
+    # que esta checagem não corre com outra no mesmo profissional.
+    buffer = timedelta(minutes=business.buffer_minutes)
+    taken = overlapping_bookings(professional_id, starts_at - buffer, ends_at + buffer, now)
+    if await session.scalar(select(taken.where(models.Booking.id != booking_id).exists())):
+        raise HTTPException(409, "Esse horário já está ocupado")
+    return business, professional, service, ends_at
+
+
+async def reserve(
+    data: schemas.ManualBookingIn,
+    business_id: UUID,
+    session: AsyncSession,
+    catalog: CatalogClient,
+    *,
+    by_owner: bool = False,
+    **fields: Any,
+) -> tuple[models.Booking, Business, Professional, Service]:
+    business, professional, service, ends_at = await check_slot(
+        session,
+        catalog,
+        business_id,
+        data.professional_id,
+        data.service_id,
+        data.starts_at,
+        by_owner=by_owner,
+    )
     booking = models.Booking(
         id=uuid4(),
-        **data.model_dump(exclude={"hold_minutes"}),
-        ends_at=data.starts_at + duration,
+        business_id=business_id,
+        **data.model_dump(exclude={"business_id", "hold_minutes"}),
+        ends_at=ends_at,
         **fields,
     )
     return booking, business, professional, service
@@ -150,10 +255,30 @@ async def commit_or_conflict(session: AsyncSession) -> None:
 async def create_booking(
     data: schemas.BookingIn, session: Session, catalog: Catalog
 ) -> models.Booking:
-    booking, business, professional, service = await reserve(data, session, catalog)
+    booking, business, professional, service = await reserve(
+        data, data.business_id, session, catalog
+    )
     session.add_all([booking, events.booking_created(booking, business, professional, service)])
     await commit_or_conflict(session)
     BOOKINGS.add(1, {"event": "created", "source": "site"})
+    return booking
+
+
+@router.post("/businesses/{business_id}/bookings", response_model=schemas.Booking, status_code=201)
+async def create_manual_booking(
+    business_id: UUID,
+    data: schemas.ManualBookingIn,
+    session: Session,
+    catalog: Catalog,
+    claims: Owner,
+) -> models.Booking:
+    check_owner(claims, business_id)
+    booking, business, professional, service = await reserve(
+        data, business_id, session, catalog, by_owner=True
+    )
+    session.add_all([booking, events.booking_created(booking, business, professional, service)])
+    await commit_or_conflict(session)
+    BOOKINGS.add(1, {"event": "created", "source": "manual"})
     return booking
 
 
@@ -163,6 +288,7 @@ async def create_booking(
 async def create_hold(data: schemas.HoldIn, session: Session, catalog: Catalog) -> models.Booking:
     booking, *_ = await reserve(
         data,
+        data.business_id,
         session,
         catalog,
         status="held",
@@ -210,7 +336,7 @@ async def release_booking(booking_id: UUID, session: Session) -> models.Booking:
 
 
 @router.post("/bookings/{booking_id}/cancel", response_model=schemas.Booking)
-async def cancel_booking(booking_id: UUID, session: Session) -> models.Booking:
+async def cancel_booking(booking_id: UUID, session: Session, catalog: Catalog) -> models.Booking:
     booking = await get_booking_or_404(session, booking_id, with_for_update=True)
     if booking.status == "cancelled":
         return booking
@@ -218,6 +344,13 @@ async def cancel_booking(booking_id: UUID, session: Session) -> models.Booking:
         raise HTTPException(409, "Só agendamentos confirmados podem ser cancelados")
     if booking.starts_at <= datetime.now(UTC):
         raise HTTPException(409, "Não é possível cancelar um atendimento que já começou")
+    hours = (await get_business_or_404(catalog, booking.business_id)).cancel_deadline_hours
+    if booking.starts_at - datetime.now(UTC) < timedelta(hours=hours):
+        raise HTTPException(
+            409,
+            f"O cancelamento pelo site só vale até {hours} horas antes do horário. "
+            "Fale com o estabelecimento.",
+        )
     booking.status = "cancelled"
     session.add(events.booking_cancelled(booking))
     await session.commit()
@@ -249,9 +382,7 @@ async def get_agenda(
     business_id: UUID, date: date, session: Session, catalog: Catalog, claims: Owner
 ) -> Sequence[models.Booking]:
     check_owner(claims, business_id)
-    business = await catalog.get_business(business_id)
-    if business is None:
-        raise HTTPException(404, "Estabelecimento não encontrado")
+    business = await get_business_or_404(catalog, business_id)
     day_start = datetime.combine(date, time(), ZoneInfo(business.timezone))
     bookings = await session.scalars(
         select(models.Booking)
@@ -267,3 +398,116 @@ async def get_agenda(
         .order_by(models.Booking.starts_at)
     )
     return bookings.all()
+
+
+@router.post("/bookings/{booking_id}/reschedule", response_model=schemas.Booking)
+async def reschedule_booking(
+    booking_id: UUID,
+    data: schemas.RescheduleIn,
+    session: Session,
+    catalog: Catalog,
+    claims: Owner,
+) -> models.Booking:
+    booking = await get_booking_or_404(session, booking_id, with_for_update=True)
+    check_owner(claims, booking.business_id)
+    if booking.status != "confirmed":
+        raise HTTPException(409, "Só agendamentos confirmados podem ser remarcados")
+    previous_professional_id, previous_starts_at = booking.professional_id, booking.starts_at
+    professional_id = data.professional_id or booking.professional_id
+    business, professional, service, ends_at = await check_slot(
+        session,
+        catalog,
+        booking.business_id,
+        professional_id,
+        booking.service_id,
+        data.starts_at,
+        by_owner=True,
+        booking_id=booking.id,
+    )
+    booking.professional_id, booking.starts_at, booking.ends_at = (
+        professional_id,
+        data.starts_at,
+        ends_at,
+    )
+    session.add(
+        events.booking_rescheduled(
+            booking, business, professional, service, previous_professional_id, previous_starts_at
+        )
+    )
+    await commit_or_conflict(session)
+    BOOKINGS.add(1, {"event": "rescheduled"})
+    return booking
+
+
+@router.post("/businesses/{business_id}/blocks", response_model=schemas.Block, status_code=201)
+async def create_block(
+    business_id: UUID, data: schemas.BlockIn, session: Session, claims: Owner
+) -> models.TimeBlock:
+    check_owner(claims, business_id)
+    if data.ends_at <= data.starts_at:
+        raise HTTPException(422, "O fim do bloqueio precisa ser depois do início")
+    block = models.TimeBlock(id=uuid4(), business_id=business_id, **data.model_dump())
+    session.add(block)
+    await session.commit()
+    return block
+
+
+@router.get("/businesses/{business_id}/blocks", response_model=list[schemas.Block])
+async def list_blocks(
+    business_id: UUID, date: date, session: Session, catalog: Catalog, claims: Owner
+) -> Sequence[models.TimeBlock]:
+    check_owner(claims, business_id)
+    business = await get_business_or_404(catalog, business_id)
+    day_start = datetime.combine(date, time(), ZoneInfo(business.timezone))
+    blocks = await session.scalars(
+        select(models.TimeBlock)
+        .where(
+            models.TimeBlock.business_id == business_id,
+            models.TimeBlock.starts_at < day_start + timedelta(days=1),
+            models.TimeBlock.ends_at > day_start,
+        )
+        .order_by(models.TimeBlock.starts_at)
+    )
+    return blocks.all()
+
+
+@router.delete("/businesses/{business_id}/blocks/{block_id}", status_code=204)
+async def delete_block(business_id: UUID, block_id: UUID, session: Session, claims: Owner) -> None:
+    check_owner(claims, business_id)
+    block = await session.get(models.TimeBlock, block_id)
+    if block is None or block.business_id != business_id:
+        raise HTTPException(404, "Bloqueio não encontrado")
+    await session.delete(block)
+    await session.commit()
+
+
+@router.get("/businesses/{business_id}/customers", response_model=list[schemas.Customer])
+async def list_customers(
+    business_id: UUID, session: Session, claims: Owner
+) -> Sequence[RowMapping]:
+    check_owner(claims, business_id)
+    booking = models.Booking
+    # Sem conta de cliente, a mesma pessoa é reconhecida pelo e-mail ou, no balcão, pelo telefone.
+    contact = func.coalesce(func.lower(booking.customer_email), booking.customer_phone)
+    last_booking_at = func.max(booking.starts_at)
+    rows = await session.execute(
+        select(
+            func.array_agg(
+                aggregate_order_by(booking.customer_name, booking.starts_at.desc()),
+                type_=ARRAY(String),
+            )[1].label("name"),
+            func.max(booking.customer_email).label("email"),
+            func.max(booking.customer_phone).label("phone"),
+            func.count().label("bookings"),
+            func.count().filter(booking.status == "no_show").label("no_shows"),
+            last_booking_at.label("last_booking_at"),
+        )
+        .where(
+            booking.business_id == business_id,
+            booking.status.in_(("confirmed", "completed", "no_show")),
+            contact.is_not(None),
+        )
+        .group_by(contact)
+        .order_by(last_booking_at.desc())
+    )
+    return rows.mappings().all()

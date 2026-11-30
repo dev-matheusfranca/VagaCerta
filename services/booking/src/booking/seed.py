@@ -47,8 +47,9 @@ def history(clinic: Business, services: list[Service], today: date) -> list[obje
         day = today - timedelta(days=offset)
         for professional in clinic.professionals:
             day_start = datetime.combine(day, time(), tz)
+            day_end = day_start + timedelta(days=1)
             for slot in available_slots(
-                day, tz, professional.periods_on(day), duration, [], day_start
+                day, tz, professional.periods_on(day), duration, [], day_start, day_end
             ):
                 local = slot.astimezone(tz)
                 chance = DEMAND.get(local.hour, 0.3) * BUSY_DAYS.get(day.weekday(), 0.75)
@@ -85,7 +86,10 @@ async def main() -> None:
     day = datetime.now(tz).date() + timedelta(days=1)
     while not dentist.periods_on(day):
         day += timedelta(days=1)
-    slots = available_slots(day, tz, dentist.periods_on(day), duration, [], datetime.now(UTC))
+    day_end = datetime.combine(day + timedelta(days=1), time(), tz)
+    slots = available_slots(
+        day, tz, dentist.periods_on(day), duration, [], datetime.now(UTC), day_end
+    )
 
     engine = create_async_engine(DATABASE_URL)
     async with async_sessionmaker(engine)() as session:
