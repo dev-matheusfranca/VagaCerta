@@ -335,26 +335,40 @@ async def release_booking(booking_id: UUID, session: Session) -> models.Booking:
     return booking
 
 
-@router.post("/bookings/{booking_id}/cancel", response_model=schemas.Booking)
-async def cancel_booking(booking_id: UUID, session: Session, catalog: Catalog) -> models.Booking:
-    booking = await get_booking_or_404(session, booking_id, with_for_update=True)
+async def cancel(session: AsyncSession, booking: models.Booking, deadline_hours: int) -> None:
     if booking.status == "cancelled":
-        return booking
+        return
     if booking.status != "confirmed":
         raise HTTPException(409, "Só agendamentos confirmados podem ser cancelados")
     if booking.starts_at <= datetime.now(UTC):
         raise HTTPException(409, "Não é possível cancelar um atendimento que já começou")
-    hours = (await get_business_or_404(catalog, booking.business_id)).cancel_deadline_hours
-    if booking.starts_at - datetime.now(UTC) < timedelta(hours=hours):
+    if booking.starts_at - datetime.now(UTC) < timedelta(hours=deadline_hours):
         raise HTTPException(
             409,
-            f"O cancelamento pelo site só vale até {hours} horas antes do horário. "
+            f"O cancelamento pelo site só vale até {deadline_hours} horas antes do horário. "
             "Fale com o estabelecimento.",
         )
     booking.status = "cancelled"
     session.add(events.booking_cancelled(booking))
     await session.commit()
     BOOKINGS.add(1, {"event": "cancelled"})
+
+
+@router.post("/bookings/{booking_id}/cancel", response_model=schemas.Booking)
+async def cancel_booking(booking_id: UUID, session: Session, catalog: Catalog) -> models.Booking:
+    booking = await get_booking_or_404(session, booking_id, with_for_update=True)
+    business = await get_business_or_404(catalog, booking.business_id)
+    await cancel(session, booking, business.cancel_deadline_hours)
+    return booking
+
+
+@router.post("/bookings/{booking_id}/cancel-by-owner", response_model=schemas.Booking)
+async def cancel_booking_by_owner(
+    booking_id: UUID, session: Session, claims: Owner
+) -> models.Booking:
+    booking = await get_booking_or_404(session, booking_id, with_for_update=True)
+    check_owner(claims, booking.business_id)
+    await cancel(session, booking, deadline_hours=0)
     return booking
 
 

@@ -33,6 +33,8 @@ def schedule(parameters: dict) -> Business:
         name="Barbearia Navalha de Ouro",
         address="Av. Brasil, 1200",
         timezone="America/Sao_Paulo",
+        # Os contratos usam datas fixas, anos à frente.
+        max_advance_days=365 * 10,
         professionals=[
             Professional(
                 id=parameters["professional_id"],

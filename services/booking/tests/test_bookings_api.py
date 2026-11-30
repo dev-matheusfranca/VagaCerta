@@ -398,6 +398,20 @@ async def test_customer_cannot_cancel_after_the_deadline(client, rules):
     assert "48 horas antes" in response.json()["detail"]
 
 
+async def test_owner_cancels_after_the_customer_deadline(client, rules):
+    created = (await client.post("/bookings", json=booking(9))).json()
+    rules(cancel_deadline_hours=48)
+
+    stranger = await client.post(
+        f"/bookings/{created['id']}/cancel-by-owner",
+        headers=token("owner", businesses=(str(uuid4()),)),
+    )
+    owner = await client.post(f"/bookings/{created['id']}/cancel-by-owner", headers=OWNER)
+
+    assert stranger.status_code == 403
+    assert owner.json()["status"] == "cancelled"
+
+
 def block(start: int, end: int, **fields):
     return {
         "starts_at": datetime.combine(TOMORROW, time(start), TZ).isoformat(),
