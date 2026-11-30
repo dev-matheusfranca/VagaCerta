@@ -22,6 +22,8 @@ const router = createRouter({
     { path: '/ofertas/:id', name: 'offer', component: OfferView, props: true },
     { path: '/painel', name: 'painel', component: PainelView },
     { path: '/assistente', name: 'assistant', component: AssistantView },
+    // Por último: o endereço público do estabelecimento não pode engolir as outras rotas.
+    { path: '/:slug', name: 'business-page', component: BusinessView, props: true },
   ],
   scrollBehavior: (to) => (to.hash ? { el: to.hash, behavior: 'smooth' } : { top: 0 }),
 })

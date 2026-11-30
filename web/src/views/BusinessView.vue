@@ -2,11 +2,11 @@
 import { ArrowLeft, CalendarX2, Check, Clock, LoaderCircle, MapPin } from 'lucide-vue-next'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { api, ApiError, type BusinessDetail } from '../api'
+import { api, ApiError, settingsApi, type BusinessDetail } from '../api'
 import WaitlistCard from '../components/WaitlistCard.vue'
 import { category, initials, longDate, price, time } from '../format'
 
-const props = defineProps<{ id: string }>()
+const props = defineProps<{ id?: string; slug?: string }>()
 const router = useRouter()
 
 const business = ref<BusinessDetail>()
@@ -48,7 +48,7 @@ const days = computed(() => {
 })
 
 const selection = computed(() => ({
-  business_id: props.id,
+  business_id: business.value?.id ?? '',
   professional_id: professionalId.value,
   service_id: serviceId.value,
   date: day.value,
@@ -74,7 +74,9 @@ watch(selection, loadSlots)
 
 onMounted(async () => {
   try {
-    business.value = await api.business(props.id)
+    business.value = await (props.slug
+      ? settingsApi.businessBySlug(props.slug)
+      : api.business(props.id!))
   } catch {
     notFound.value = true
     return
@@ -88,7 +90,7 @@ async function submit() {
   error.value = ''
   try {
     const booking = await api.createBooking({
-      business_id: props.id,
+      business_id: business.value!.id,
       professional_id: professionalId.value,
       service_id: serviceId.value,
       starts_at: slot.value,
@@ -255,7 +257,7 @@ async function submit() {
               </p>
               <WaitlistCard
                 :key="`${professionalId}-${serviceId}-${day}`"
-                :business-id="id"
+                :business-id="business.id"
                 :professional-id="professionalId"
                 :service-id="serviceId"
                 :day="day"
