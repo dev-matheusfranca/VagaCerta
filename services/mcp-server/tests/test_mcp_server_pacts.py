@@ -19,6 +19,7 @@ DATETIME = r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})$"
 BUSINESS_STATE = "a business with a professional and a service exists"
 CHOICE = {key: SLOT[key] for key in ("business_id", "professional_id", "service_id")}
 CUSTOMER = {"customer_name": "Ana Souza", "customer_email": "ana@example.com"}
+PHONE = {"customer_phone": "(11) 98765-4321"}
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -139,7 +140,7 @@ async def test_finds_a_slot_and_books_it(catalog_pact, booking_pact):
         .given("the slot is free", SLOT)
         .with_request("POST", "/bookings")
         .with_body(
-            {**CHOICE, "starts_at": "2030-01-08T10:00:00-03:00", **CUSTOMER},
+            {**CHOICE, "starts_at": "2030-01-08T10:00:00-03:00", **CUSTOMER, **PHONE},
             content_type="application/json",
         )
         .will_respond_with(201)
@@ -154,7 +155,7 @@ async def test_finds_a_slot_and_books_it(catalog_pact, booking_pact):
             found = await client.call_tool("find_slots", {**CHOICE, "day": "2030-01-08"})
             slot = found.structured_content["slots"][0]
             booked = await client.call_tool(
-                "book_appointment", {**CHOICE, "starts_at": slot["starts_at"], **CUSTOMER}
+                "book_appointment", {**CHOICE, "starts_at": slot["starts_at"], **CUSTOMER, **PHONE}
             )
 
     assert slot["time"] == "10:00"

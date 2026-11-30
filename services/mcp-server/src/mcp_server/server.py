@@ -108,8 +108,10 @@ def create_server(
         starts_at: datetime,
         customer_name: str,
         customer_email: str,
+        customer_phone: str,
     ) -> dict[str, str]:
-        """Agenda um horário. Use um `starts_at` devolvido por find_slots."""
+        """Agenda um horário. Use um `starts_at` devolvido por find_slots e peça o telefone com
+        DDD da pessoa."""
         booked = checked(
             await booking.post(
                 "/bookings",
@@ -120,6 +122,7 @@ def create_server(
                     "starts_at": starts_at.isoformat(),
                     "customer_name": customer_name,
                     "customer_email": customer_email,
+                    "customer_phone": customer_phone,
                 },
             )
         )
