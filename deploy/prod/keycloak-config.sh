@@ -27,6 +27,7 @@ $kcadm update realms/vagacerta \
   -s "smtpServer.starttls=$starttls"
 
 $kcadm update "clients/$(client_id vagacerta-web)" "${realm[@]}" \
+  -s "rootUrl=https://$DOMAIN" \
   -s "redirectUris=[\"https://$DOMAIN/*\"]" \
   -s "attributes.\"post.logout.redirect.uris\"=https://$DOMAIN/*"
 
