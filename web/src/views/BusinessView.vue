@@ -42,6 +42,7 @@ const days = computed(() => {
       weekday: label({ weekday: 'short' }),
       day: date.getUTCDate(),
       month: label({ month: 'short' }),
+      name: label({ weekday: 'long', day: 'numeric', month: 'long' }),
       open: workdays.has((date.getUTCDay() + 6) % 7),
     }
   })
@@ -160,6 +161,7 @@ async function submit() {
               v-for="s in business.services"
               :key="s.id"
               type="button"
+              :aria-pressed="s.id === serviceId"
               :class="
                 s.id === serviceId
                   ? 'border-brand-500 bg-brand-50 ring-4 ring-brand-500/15'
@@ -195,6 +197,7 @@ async function submit() {
               v-for="p in business.professionals"
               :key="p.id"
               type="button"
+              :aria-pressed="p.id === professionalId"
               :class="
                 p.id === professionalId
                   ? 'border-brand-500 bg-brand-50 ring-4 ring-brand-500/15'
@@ -231,6 +234,8 @@ async function submit() {
               :key="d.iso"
               type="button"
               :disabled="!d.open"
+              :aria-label="d.name"
+              :aria-pressed="d.iso === day"
               :class="
                 d.iso === day
                   ? 'bg-brand-700 text-white shadow-lg shadow-brand-700/30'
@@ -266,6 +271,7 @@ async function submit() {
                 v-for="s in slots"
                 :key="s"
                 type="button"
+                :aria-pressed="s === slot"
                 :class="
                   s === slot
                     ? 'bg-amber-400 text-brand-950 shadow-md shadow-amber-500/30'
