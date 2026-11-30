@@ -9,7 +9,9 @@ COPY pyproject.toml uv.lock ./
 COPY services ./services
 COPY libs ./libs
 # Tudo foi instalado pelo uv: o pip (e as libs que ele embute) não precisa ir para produção.
-RUN uv sync --frozen --no-dev --package $SERVICE \
+# As correções de segurança do Debian saem antes de a imagem oficial do Python ser refeita.
+RUN apt-get update && apt-get upgrade -y && rm -rf /var/lib/apt/lists/* \
+    && uv sync --frozen --no-dev --package $SERVICE \
     && pip uninstall --yes pip \
     && useradd --system --uid 10001 app
 
