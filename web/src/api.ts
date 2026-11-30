@@ -42,7 +42,8 @@ export interface Booking {
   starts_at: string
   ends_at: string
   customer_name: string
-  customer_email: string
+  customer_email: string | null
+  customer_phone: string | null
   status: 'confirmed' | 'cancelled' | 'held' | 'released' | 'completed' | 'no_show'
 }
 
@@ -100,6 +101,7 @@ export interface WaitlistEntryIn {
   day: string
   customer_name: string
   customer_email: string
+  customer_phone: string
 }
 
 export interface Offer {
@@ -215,4 +217,56 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ messages }),
     }),
+}
+
+// Agenda do dono: encaixe, remarcação, bloqueios e clientes.
+
+export interface ManualBooking {
+  professional_id: string
+  service_id: string
+  starts_at: string
+  customer_name: string
+  customer_email: string | null
+  customer_phone: string | null
+}
+
+export interface TimeBlock {
+  id: string
+  professional_id: string | null
+  starts_at: string
+  ends_at: string
+  reason: string
+}
+
+export interface Customer {
+  name: string
+  email: string | null
+  phone: string | null
+  bookings: number
+  no_shows: number
+  last_booking_at: string
+}
+
+async function ownerRequest<T>(url: string, method = 'GET', data?: unknown) {
+  return request<T>(`/api/booking${url}`, {
+    method,
+    body: data === undefined ? undefined : JSON.stringify(data),
+    headers: await authorization(),
+  })
+}
+
+export const agendaApi = {
+  createBooking: (businessId: string, data: ManualBooking) =>
+    ownerRequest<Booking>(`/businesses/${businessId}/bookings`, 'POST', data),
+  reschedule: (id: string, starts_at: string, professional_id: string) =>
+    ownerRequest<Booking>(`/bookings/${id}/reschedule`, 'POST', { starts_at, professional_id }),
+  cancel: (id: string) => ownerRequest<Booking>(`/bookings/${id}/cancel-by-owner`, 'POST'),
+  blocks: (businessId: string, date: string) =>
+    ownerRequest<TimeBlock[]>(`/businesses/${businessId}/blocks?date=${date}`),
+  createBlock: (businessId: string, data: Omit<TimeBlock, 'id'>) =>
+    ownerRequest<TimeBlock>(`/businesses/${businessId}/blocks`, 'POST', data),
+  deleteBlock: (businessId: string, id: string) =>
+    ownerRequest<void>(`/businesses/${businessId}/blocks/${id}`, 'DELETE'),
+  customers: (businessId: string) =>
+    ownerRequest<Customer[]>(`/businesses/${businessId}/customers`),
 }

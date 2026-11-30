@@ -4,7 +4,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { api, ApiError, type BusinessDetail } from '../api'
 import WaitlistCard from '../components/WaitlistCard.vue'
-import { category, initials, longDate, price, time } from '../format'
+import { category, initials, longDate, maskPhone, price, time } from '../format'
 
 const props = defineProps<{ id: string }>()
 const router = useRouter()
@@ -18,6 +18,7 @@ const slots = ref<string[]>()
 const slot = ref('')
 const customerName = ref('')
 const customerEmail = ref('')
+const customerPhone = ref('')
 const submitting = ref(false)
 const error = ref('')
 
@@ -94,6 +95,7 @@ async function submit() {
       starts_at: slot.value,
       customer_name: customerName.value,
       customer_email: customerEmail.value,
+      customer_phone: customerPhone.value,
     })
     await router.push({ name: 'booking', params: { id: booking.id } })
   } catch (e) {
@@ -336,6 +338,20 @@ async function submit() {
               autocomplete="email"
               placeholder="voce@email.com"
               class="mt-1.5 w-full rounded-xl border border-ink/10 bg-canvas px-4 py-2.5 font-normal outline-none transition focus:border-brand-500 focus:bg-white focus:ring-4 focus:ring-brand-500/15"
+            />
+          </label>
+          <label class="mt-3 block text-sm font-semibold">
+            Celular (WhatsApp)
+            <input
+              :value="customerPhone"
+              type="tel"
+              required
+              pattern="\(\d{2}\) \d{4,5}-\d{4}"
+              title="DDD e número, como (11) 98765-4321"
+              autocomplete="tel-national"
+              placeholder="(11) 98765-4321"
+              class="mt-1.5 w-full rounded-xl border border-ink/10 bg-canvas px-4 py-2.5 font-normal outline-none transition focus:border-brand-500 focus:bg-white focus:ring-4 focus:ring-brand-500/15"
+              @input="customerPhone = maskPhone(($event.target as HTMLInputElement).value)"
             />
           </label>
 
