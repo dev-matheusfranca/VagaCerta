@@ -39,6 +39,9 @@ workloads:
     env:
       DATABASE_URL: postgresql+asyncpg://vagacerta:vagacerta@postgres:5432/catalog
       KEYCLOAK_JWKS_URL: http://keycloak:8080/auth/realms/vagacerta/protocol/openid-connect/certs
+      KEYCLOAK_TOKEN_URL: http://keycloak:8080/auth/realms/vagacerta/protocol/openid-connect/token
+      KEYCLOAK_ADMIN_URL: http://keycloak:8080/auth/admin/realms/vagacerta
+      CLIENT_SECRET: catalog-dev-secret
     ports: { http: 8000 }
     readiness: &api-readiness
       httpGet: { path: /openapi.json, port: 8000 }
