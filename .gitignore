@@ -8,3 +8,6 @@ node_modules/
 dist/
 .coverage
 coverage.xml
+
+.env
+backups/
