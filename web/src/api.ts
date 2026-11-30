@@ -216,3 +216,49 @@ export const api = {
       body: JSON.stringify({ messages }),
     }),
 }
+
+// Assinatura (serviço Billing)
+
+export type PlanId = 'solo' | 'equipe'
+export type BillingType = 'PIX' | 'BOLETO' | 'CREDIT_CARD' | 'UNDEFINED'
+
+export interface Plan {
+  id: PlanId
+  name: string
+  price_cents: number
+  max_professionals: number
+}
+
+export interface Subscription {
+  business_id: string
+  plan: PlanId
+  status: 'trialing' | 'active' | 'past_due' | 'canceled' | 'expired'
+  trial_ends_at: string
+  next_due_date: string | null
+  payment_url: string | null
+  plans: Plan[]
+}
+
+const subscriptionUrl = (businessId: string) => `/api/billing/businesses/${businessId}/subscription`
+
+export const billingApi = {
+  subscription: async (businessId: string) =>
+    request<Subscription>(subscriptionUrl(businessId), { headers: await authorization() }),
+  checkout: async (businessId: string, plan: PlanId, billing_type: BillingType, cpf_cnpj: string) =>
+    request<Subscription>(`${subscriptionUrl(businessId)}/checkout`, {
+      method: 'POST',
+      body: JSON.stringify({ plan, billing_type, cpf_cnpj }),
+      headers: await authorization(),
+    }),
+  changePlan: async (businessId: string, plan: PlanId) =>
+    request<Subscription>(`${subscriptionUrl(businessId)}/plan`, {
+      method: 'PUT',
+      body: JSON.stringify({ plan }),
+      headers: await authorization(),
+    }),
+  cancel: async (businessId: string) =>
+    request<Subscription>(`${subscriptionUrl(businessId)}/cancel`, {
+      method: 'POST',
+      headers: await authorization(),
+    }),
+}
