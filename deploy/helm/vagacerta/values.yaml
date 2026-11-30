@@ -16,7 +16,7 @@ postgres:
   image: postgres:17-alpine
   user: vagacerta
   password: vagacerta
-  databases: [catalog, booking, waitlist, notification, analytics, audit, webhooks]
+  databases: [catalog, booking, waitlist, notification, analytics, audit, webhooks, billing]
   storage: 1Gi
 
 restricted: &restricted
@@ -182,6 +182,31 @@ workloads:
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/
     waitFor: [webhooks:8000, kafka:9092, rabbitmq:5672]
+
+  # Sem a ASAAS_API_KEY da conta de testes do Asaas, o checkout responde 503.
+  billing:
+    image: vagacerta-billing:latest
+    securityContext: *python-restricted
+    otel: true
+    env: &billing-env
+      DATABASE_URL: postgresql+asyncpg://vagacerta:vagacerta@postgres:5432/billing
+      CATALOG_URL: http://catalog:8000
+      KEYCLOAK_JWKS_URL: http://keycloak:8080/auth/realms/vagacerta/protocol/openid-connect/certs
+      KEYCLOAK_TOKEN_URL: http://keycloak:8080/auth/realms/vagacerta/protocol/openid-connect/token
+      CLIENT_SECRET: billing-dev-secret
+      ASAAS_API_KEY: ""
+      ASAAS_WEBHOOK_TOKEN: ""
+    ports: { http: 8000 }
+    readiness: *api-readiness
+    waitFor: [postgres:5432]
+
+  billing-worker:
+    image: vagacerta-billing:latest
+    securityContext: *python-restricted
+    otel: true
+    command: [opentelemetry-instrument, python, -m, billing.worker]
+    env: *billing-env
+    waitFor: [billing:8000, catalog:8000, keycloak:8080]
 
   mcp-server:
     image: vagacerta-mcp-server:latest

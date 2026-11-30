@@ -30,6 +30,10 @@ export default defineConfig({
         target: 'http://localhost:8006',
         rewrite: (path) => path.replace(/^\/api\/assistant/, ''),
       },
+      '/api/billing': {
+        target: 'http://localhost:8009',
+        rewrite: (path) => path.replace(/^\/api\/billing/, ''),
+      },
       '/api/booking': {
         target: 'http://localhost:8002',
         rewrite: (path) => path.replace(/^\/api\/booking/, ''),

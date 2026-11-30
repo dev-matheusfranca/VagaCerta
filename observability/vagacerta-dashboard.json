@@ -191,7 +191,7 @@
       "title": "Logs dos serviços",
       "datasource": { "type": "loki", "uid": "loki" },
       "targets": [
-        { "refId": "A", "expr": "{service_name=~\"catalog|booking|booking-relay|waitlist|waitlist-worker|notification\"}" }
+        { "refId": "A", "expr": "{service_name=~\"catalog|booking|booking-relay|waitlist|waitlist-worker|notification|billing|billing-worker\"}" }
       ],
       "options": { "showTime": true, "wrapLogMessage": true, "sortOrder": "Descending" },
       "gridPos": { "h": 10, "w": 24, "x": 0, "y": 31 }

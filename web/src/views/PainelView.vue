@@ -16,6 +16,7 @@ import { api, ApiError, type Booking, type BusinessDetail } from '../api'
 import { keycloak } from '../auth'
 import BookingTrail from '../components/BookingTrail.vue'
 import PastStats from '../components/PastStats.vue'
+import SubscriptionCard from '../components/SubscriptionCard.vue'
 import UpcomingStats from '../components/UpcomingStats.vue'
 import WebhooksCard from '../components/WebhooksCard.vue'
 import { category, currency, initials, longDate, time } from '../format'
@@ -160,6 +161,7 @@ async function cancel(booking: Booking) {
     </section>
 
     <div class="relative mx-auto -mt-14 max-w-6xl space-y-6 px-4 pb-16 sm:px-6">
+      <SubscriptionCard :business-id="business.id" />
       <div
         class="flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-white p-4 shadow-sm ring-1 ring-ink/5 sm:px-6"
       >
