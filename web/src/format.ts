@@ -1,6 +1,6 @@
 import { Leaf, Scissors, Sparkles, Stethoscope, Store } from 'lucide-vue-next'
 
-const CATEGORIES = {
+export const CATEGORIES = {
   barbearia: { label: 'Barbearia', icon: Scissors, tone: 'from-slate-600 to-slate-900' },
   beleza: { label: 'Beleza', icon: Sparkles, tone: 'from-rose-400 to-fuchsia-600' },
   saude: { label: 'Saúde', icon: Stethoscope, tone: 'from-sky-400 to-brand-700' },

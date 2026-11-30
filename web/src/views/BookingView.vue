@@ -130,7 +130,7 @@ async function cancel() {
         </p>
         <footer class="flex flex-col gap-3 p-6 sm:flex-row">
           <RouterLink
-            :to="{ name: 'business', params: { id: business.id } }"
+            :to="{ name: 'business-page', params: { slug: business.slug } }"
             class="flex flex-1 items-center justify-center gap-2 rounded-full bg-brand-700 py-3 font-bold text-white shadow-lg shadow-brand-700/25 transition hover:bg-brand-800"
           >
             <CalendarPlus class="size-5" /> Novo agendamento

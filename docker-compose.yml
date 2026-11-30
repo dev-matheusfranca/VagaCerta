@@ -50,6 +50,9 @@ services:
       OTEL_SERVICE_NAME: catalog
       DATABASE_URL: postgresql+asyncpg://vagacerta:vagacerta@catalog-db:5432/catalog
       KEYCLOAK_JWKS_URL: &jwks http://keycloak:8080/auth/realms/vagacerta/protocol/openid-connect/certs
+      KEYCLOAK_TOKEN_URL: http://keycloak:8080/auth/realms/vagacerta/protocol/openid-connect/token
+      KEYCLOAK_ADMIN_URL: http://keycloak:8080/auth/admin/realms/vagacerta
+      CLIENT_SECRET: catalog-dev-secret
     ports: ["8001:8000"]
     healthcheck: *api-healthcheck
     depends_on:

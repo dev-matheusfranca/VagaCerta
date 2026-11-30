@@ -27,6 +27,13 @@ export interface Business {
   description: string
   address: string
   timezone: string
+  slug: string
+  phone: string
+  active: boolean
+  min_advance_minutes: number
+  max_advance_days: number
+  cancel_deadline_hours: number
+  buffer_minutes: number
 }
 
 export interface BusinessDetail extends Business {
@@ -321,4 +328,37 @@ export const agendaApi = {
     ownerRequest<void>(`/businesses/${businessId}/blocks/${id}`, 'DELETE'),
   customers: (businessId: string) =>
     ownerRequest<Customer[]>(`/businesses/${businessId}/customers`),
+}
+
+export type BusinessIn = Pick<Business, 'name' | 'category' | 'description' | 'address' | 'phone'>
+export type ServiceIn = Omit<Service, 'id'>
+export type ProfessionalIn = Omit<Professional, 'id'>
+
+async function send<T>(method: string, url: string, data?: unknown) {
+  return request<T>(`/api/catalog${url}`, {
+    method,
+    body: JSON.stringify(data),
+    headers: await authorization(),
+  })
+}
+
+export const settingsApi = {
+  businessBySlug: (slug: string) =>
+    request<BusinessDetail>(`/api/catalog/businesses/by-slug/${slug}`),
+  myBusiness: () => send<BusinessDetail>('GET', '/me/business'),
+  createMyBusiness: (data: BusinessIn) => send<BusinessDetail>('POST', '/me/business', data),
+  updateBusiness: (id: string, data: Partial<Business>) =>
+    send<Business>('PATCH', `/businesses/${id}`, data),
+  createService: (businessId: string, data: ServiceIn) =>
+    send<Service>('POST', `/businesses/${businessId}/services`, data),
+  updateService: (businessId: string, id: string, data: ServiceIn) =>
+    send<Service>('PUT', `/businesses/${businessId}/services/${id}`, data),
+  deleteService: (businessId: string, id: string) =>
+    send<void>('DELETE', `/businesses/${businessId}/services/${id}`),
+  createProfessional: (businessId: string, data: ProfessionalIn) =>
+    send<Professional>('POST', `/businesses/${businessId}/professionals`, data),
+  updateProfessional: (businessId: string, id: string, data: ProfessionalIn) =>
+    send<Professional>('PUT', `/businesses/${businessId}/professionals/${id}`, data),
+  deleteProfessional: (businessId: string, id: string) =>
+    send<void>('DELETE', `/businesses/${businessId}/professionals/${id}`),
 }

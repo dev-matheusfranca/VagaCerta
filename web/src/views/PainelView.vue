@@ -10,6 +10,7 @@ import {
   ChevronRight,
   LoaderCircle,
   LogOut,
+  Settings,
   Trash2,
   UserCheck,
   UserX,
@@ -27,6 +28,7 @@ import {
 import { keycloak } from '../auth'
 import BlockDialog from '../components/BlockDialog.vue'
 import BookingTrail from '../components/BookingTrail.vue'
+import BusinessForm from '../components/BusinessForm.vue'
 import CustomersCard from '../components/CustomersCard.vue'
 import NewBookingDialog from '../components/NewBookingDialog.vue'
 import PastStats from '../components/PastStats.vue'
@@ -117,16 +119,18 @@ watch(day, loadAgenda)
 
 onMounted(async () => {
   if (!keycloak.authenticated) return keycloak.login({ redirectUri: location.href })
+  await load()
+})
+
+async function load() {
   const [businessId] = keycloak.tokenParsed?.businesses ?? []
-  if (!businessId) {
-    notLinked.value = true
-    return
-  }
+  notLinked.value = !businessId
+  if (!businessId) return
   business.value = await api.business(businessId)
   day.value = new Intl.DateTimeFormat('en-CA', { timeZone: business.value.timezone }).format(
     new Date(),
   )
-})
+}
 
 async function record(booking: Booking, outcome: 'completed' | 'no_show') {
   recording.value = booking.id
@@ -158,8 +162,8 @@ async function cancel(booking: Booking) {
 </script>
 
 <template>
-  <div v-if="notLinked" class="mx-auto max-w-xl px-4 py-24 text-center sm:px-6">
-    <p class="text-lg font-semibold">Seu usuário não está vinculado a nenhum estabelecimento.</p>
+  <div v-if="notLinked" class="mx-auto max-w-3xl px-4 py-16 sm:px-6">
+    <BusinessForm @saved="load" />
     <button class="mt-6 font-bold text-brand-700" @click="logout">Sair</button>
   </div>
 
@@ -185,6 +189,12 @@ async function cancel(booking: Booking) {
         </div>
         <div class="flex items-center gap-3">
           <span class="text-sm text-brand-100/70">Olá, {{ ownerName }}</span>
+          <RouterLink
+            :to="{ name: 'settings' }"
+            class="inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-sm font-semibold transition hover:bg-white/20"
+          >
+            <Settings class="size-4" /> Configurações
+          </RouterLink>
           <button
             class="inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-sm font-semibold transition hover:bg-white/20"
             @click="logout"

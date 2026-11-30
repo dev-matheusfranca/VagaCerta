@@ -10,6 +10,7 @@ import BusinessView from './views/BusinessView.vue'
 import HomeView from './views/HomeView.vue'
 import OfferView from './views/OfferView.vue'
 import PainelView from './views/PainelView.vue'
+import SettingsView from './views/SettingsView.vue'
 
 // Processa o retorno do login antes de o roteador ler a URL.
 await keycloak.init({ pkceMethod: 'S256', checkLoginIframe: false })
@@ -24,6 +25,9 @@ const router = createRouter({
     { path: '/ofertas/:id', name: 'offer', component: OfferView, props: true },
     { path: '/painel', name: 'painel', component: PainelView },
     { path: '/assistente', name: 'assistant', component: AssistantView },
+    { path: '/painel/configuracoes', name: 'settings', component: SettingsView },
+    // Por último: o endereço público do estabelecimento não pode engolir as outras rotas.
+    { path: '/:slug', name: 'business-page', component: BusinessView, props: true },
   ],
   scrollBehavior: (to) => (to.hash ? { el: to.hash, behavior: 'smooth' } : { top: 0 }),
 })
