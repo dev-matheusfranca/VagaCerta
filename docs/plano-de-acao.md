@@ -29,76 +29,76 @@ combinam entre si pelos **contratos** da seção seguinte, então podem andar em
 
 ### A. Conta e configuração do estabelecimento (P0)
 
-- [ ] Keycloak: cadastro aberto, verificação de e-mail, “Esqueci minha senha”, papel `owner` padrão
+- [x] Keycloak: cadastro aberto, verificação de e-mail, “Esqueci minha senha”, papel `owner` padrão
       para quem se cadastra, tela de cadastro no tema próprio, SMTP do realm apontando para o mesmo
       servidor de e-mail do Notification.
-- [ ] Keycloak: cliente de serviço `catalog-service` com permissão para criar grupos e incluir usuários
+- [x] Keycloak: cliente de serviço `catalog-service` com permissão para criar grupos e incluir usuários
       (o vínculo dono → estabelecimento continua sendo o grupo com o id do estabelecimento).
-- [ ] Catalog: `POST /me/business` cria o estabelecimento do usuário logado, cria o grupo e coloca o
+- [x] Catalog: `POST /me/business` cria o estabelecimento do usuário logado, cria o grupo e coloca o
       usuário nele. Um usuário só cria um estabelecimento.
-- [ ] Catalog: o dono edita o próprio estabelecimento (nome, descrição, endereço, telefone, slug, regras
+- [x] Catalog: o dono edita o próprio estabelecimento (nome, descrição, endereço, telefone, slug, regras
       da agenda) e faz CRUD de serviços, profissionais e expediente semanal.
-- [ ] Catalog: campo `slug` único e `GET /businesses/by-slug/{slug}`; campo `active` alterado só pelo
+- [x] Catalog: campo `slug` único e `GET /businesses/by-slug/{slug}`; campo `active` alterado só pelo
       papel `billing`; estabelecimentos inativos não aparecem na listagem pública.
-- [ ] Web: telas de primeiro acesso (“Crie seu estabelecimento”) e de configurações no painel; rota
+- [x] Web: telas de primeiro acesso (“Crie seu estabelecimento”) e de configurações no painel; rota
       `/:slug` para a página pública do estabelecimento; o painel renova o token depois de criar o
       estabelecimento para receber o grupo novo.
 
 ### B. Agenda do dono (P0 e P1)
 
-- [ ] Booking: telefone do cliente (`customer_phone`, obrigatório no site, formato brasileiro) no
+- [x] Booking: telefone do cliente (`customer_phone`, obrigatório no site, formato brasileiro) no
       agendamento, nos eventos e na lista de espera.
-- [ ] Booking: bloqueios de agenda (folga, almoço, feriado, férias) por profissional ou para o
+- [x] Booking: bloqueios de agenda (folga, almoço, feriado, férias) por profissional ou para o
       estabelecimento todo; bloqueios somem da disponibilidade e impedem agendamento.
-- [ ] Booking: agendamento manual pelo dono, que pode ignorar as regras de antecedência mas não o
+- [x] Booking: agendamento manual pelo dono, que pode ignorar as regras de antecedência mas não o
       conflito.
-- [ ] Booking: remarcar (mesmo agendamento, novo horário) com evento `booking.rescheduled`.
-- [ ] Booking: aplicar as regras do estabelecimento: antecedência mínima, janela máxima, prazo para o
+- [x] Booking: remarcar (mesmo agendamento, novo horário) com evento `booking.rescheduled`.
+- [x] Booking: aplicar as regras do estabelecimento: antecedência mínima, janela máxima, prazo para o
       cliente cancelar e intervalo entre atendimentos.
-- [ ] Booking: recusar agendamento em estabelecimento inativo (`active = false`).
-- [ ] Booking: `GET /businesses/{id}/customers` com os clientes, total de agendamentos, faltas e último
+- [x] Booking: recusar agendamento em estabelecimento inativo (`active = false`).
+- [x] Booking: `GET /businesses/{id}/customers` com os clientes, total de agendamentos, faltas e último
       atendimento.
-- [ ] Notification, Analytics, Audit e Webhooks: tratar `booking.rescheduled` (e-mail de remarcação,
+- [x] Notification, Analytics, Audit e Webhooks: tratar `booking.rescheduled` (e-mail de remarcação,
       projeções, histórico, novo tipo de webhook).
-- [ ] Web: no painel, botões “Novo agendamento”, “Bloquear horário” e “Remarcar”, e o card “Clientes”;
+- [x] Web: no painel, botões “Novo agendamento”, “Bloquear horário” e “Remarcar”, e o card “Clientes”;
       telefone no formulário do cliente.
 
 ### C. Lembretes pelo WhatsApp (P1)
 
-- [ ] Notification: envio pela API oficial da Meta (WhatsApp Cloud API) com modelos de mensagem de
+- [x] Notification: envio pela API oficial da Meta (WhatsApp Cloud API) com modelos de mensagem de
       utilidade para confirmação, lembrete, cancelamento, remarcação e vaga da lista de espera.
-- [ ] Desligado quando `WHATSAPP_TOKEN` não está configurado; o e-mail continua sempre.
-- [ ] Mesmas garantias do e-mail: fila no RabbitMQ, novas tentativas, dead-letter, idempotência.
+- [x] Desligado quando `WHATSAPP_TOKEN` não está configurado; o e-mail continua sempre.
+- [x] Mesmas garantias do e-mail: fila no RabbitMQ, novas tentativas, dead-letter, idempotência.
 
 ### D. Assinatura (P0, em ambiente de testes)
 
-- [ ] Novo serviço `billing` com banco próprio: planos (Solo e Equipe), teste grátis de 14 dias que
+- [x] Novo serviço `billing` com banco próprio: planos (Solo e Equipe), teste grátis de 14 dias que
       começa quando o estabelecimento é criado, estado da assinatura.
-- [ ] Integração com o Asaas em **sandbox**: cliente, assinatura recorrente (Pix, boleto e cartão) e
+- [x] Integração com o Asaas em **sandbox**: cliente, assinatura recorrente (Pix, boleto e cartão) e
       link de pagamento; webhook do Asaas atualiza o estado.
-- [ ] Ao vencer o teste ou ficar inadimplente além da tolerância, o Billing marca o estabelecimento como
+- [x] Ao vencer o teste ou ficar inadimplente além da tolerância, o Billing marca o estabelecimento como
       inativo no Catalog; ao pagar, reativa.
-- [ ] Web: “Minha assinatura” no painel (plano, situação, próxima cobrança, pagar, trocar de plano,
+- [x] Web: “Minha assinatura” no painel (plano, situação, próxima cobrança, pagar, trocar de plano,
       cancelar) e aviso de teste acabando.
-- [ ] Gateway, Compose, Helm e CI incluem o serviço novo.
+- [x] Gateway, Compose, Helm e CI incluem o serviço novo.
 
 ### E. Produção (P0 e P1)
 
-- [ ] `docker-compose.prod.yml`: HTTPS automático no Traefik (Let's Encrypt), só a porta 443/80 aberta,
+- [x] `docker-compose.prod.yml`: HTTPS automático no Traefik (Let's Encrypt), só a porta 443/80 aberta,
       ferramentas de desenvolvimento (Mailpit, Kafka UI, dashboard do Traefik, Swagger) fora.
-- [ ] Segredos por variáveis de ambiente (`.env.example` documentado): senhas dos bancos, do Keycloak,
+- [x] Segredos por variáveis de ambiente (`.env.example` documentado): senhas dos bancos, do Keycloak,
       dos clientes de serviço; realm com `sslRequired: external` e URLs do domínio.
-- [ ] SMTP real com usuário, senha e TLS (Notification e Keycloak); guia de SPF, DKIM e DMARC.
-- [ ] Backup diário de todos os bancos com retenção, script de restauração e teste de restauração.
-- [ ] Alertas no Grafana: fila de e-mail parada, dead-letter crescendo, serviço fora do ar, disco.
-- [ ] Guia de deploy numa VPS de 8 GB.
+- [x] SMTP real com usuário, senha e TLS (Notification e Keycloak); guia de SPF, DKIM e DMARC.
+- [x] Backup diário de todos os bancos com retenção, script de restauração e teste de restauração.
+- [x] Alertas no Grafana: fila de e-mail parada, dead-letter crescendo, serviço fora do ar, disco.
+- [x] Guia de deploy numa VPS de 8 GB.
 
 ### F. Acabamento do site (P0 e P1)
 
-- [ ] Home voltada ao dono do negócio: proposta, como funciona, preços e “Criar conta grátis”; a
+- [x] Home voltada ao dono do negócio: proposta, como funciona, preços e “Criar conta grátis”; a
       vitrine de estabelecimentos sai da home.
-- [ ] Menu “Assistente” só aparece quando o assistente está no ar; o chat mostra erro claro se cair.
-- [ ] Rodapé de produto; plural de “agendamento”; nome acessível nos botões de data e horário.
+- [x] Menu “Assistente” só aparece quando o assistente está no ar; o chat mostra erro claro se cair.
+- [x] Rodapé de produto; plural de “agendamento”; nome acessível nos botões de data e horário.
 
 ## Contratos entre as frentes
 
@@ -153,3 +153,18 @@ MSYS_NO_PATHCONV=1 docker run --rm -v "$(cygpath -w $PWD)":/app -w /app \
 ```
 
 Front-end: `npm --prefix web run build`.
+
+## Situação em 30/11/2026
+
+Todas as frentes foram mescladas em `develop`. A suíte passa (191 testes, mypy, ruff, lint-imports e
+build do front), e o fluxo do dono foi verificado no navegador: cadastro, confirmação de e-mail, criação
+do estabelecimento, configurações, agendamento pelo link próprio com telefone, bloqueio, encaixe,
+remarcação, clientes, teste grátis e desativação pelo Billing.
+
+Ainda por verificar, porque dependem de contas externas ou de um servidor de staging:
+
+- [ ] Checkout e webhook no sandbox do Asaas (precisa da chave de sandbox e de um túnel ou domínio).
+- [ ] Envio pelo WhatsApp com os modelos aprovados no Meta Business.
+- [ ] Primeiro `up` com `docker-compose.prod.yml`: `keycloak-config.sh`, Keycloak em modo `start` com
+      Postgres, certificado do Let's Encrypt e validação dos alertas pelo Grafana.
+- [ ] Contrato Pact Booking → Catalog com os campos das regras da agenda.
