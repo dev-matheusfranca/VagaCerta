@@ -1,0 +1,24 @@
+# Somado ao otelcol-config.yaml da imagem em produção: uso do disco e filas do RabbitMQ, para os alertas.
+receivers:
+  hostmetrics:
+    collection_interval: 60s
+    scrapers:
+      filesystem:
+        metrics:
+          system.filesystem.utilization:
+            enabled: true
+  prometheus/rabbitmq:
+    config:
+      scrape_configs:
+        - job_name: rabbitmq
+          scrape_interval: 30s
+          metrics_path: /metrics/detailed
+          params:
+            family: [queue_coarse_metrics]
+          static_configs:
+            - targets: ["rabbitmq:15692"]
+
+service:
+  pipelines:
+    metrics:
+      receivers: [otlp, prometheus/collector, hostmetrics, prometheus/rabbitmq]
