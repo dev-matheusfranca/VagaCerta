@@ -5,6 +5,14 @@ Todas as mudanças relevantes do projeto ficam registradas neste arquivo.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.9.2] - 2026-11-30
+
+### Corrigido
+
+- `dnspython` atualizado para a 2.9.2 (CVE na 2.9.0, que entra pelo validador de e-mail).
+- O front passa a usar o nginx 1.31 (mainline): a linha 1.30 ainda não tem imagem com a correção de uma
+  CVE crítica.
+
 ## [0.9.1] - 2026-11-30
 
 ### Corrigido

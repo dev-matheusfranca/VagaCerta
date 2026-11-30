@@ -6,7 +6,7 @@ COPY . .
 RUN npm run build
 
 # Variante oficial do nginx que roda sem root, na porta 8080.
-FROM nginxinc/nginx-unprivileged:1.30-alpine
+FROM nginxinc/nginx-unprivileged:1.31-alpine
 USER root
 RUN apk upgrade --no-cache
 COPY nginx.conf /etc/nginx/conf.d/default.conf
