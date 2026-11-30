@@ -5,11 +5,11 @@ from importlib.resources import files
 from string import Template
 from zoneinfo import ZoneInfo
 
-from notification.config import WEB_URL
+from notification.config import MAIL_FROM, WEB_URL
 from notification.events import BookingDetails, OfferDetails
 
 HTML = Template(files("notification").joinpath("email.html").read_text("utf-8"))
-SENDER = formataddr(("VagaCerta", "agendamentos@vagacerta.dev"))
+SENDER = formataddr(("VagaCerta", MAIL_FROM))
 WEEKDAYS = ("segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo")
 MONTHS = (
     "janeiro", "fevereiro", "março", "abril", "maio", "junho",

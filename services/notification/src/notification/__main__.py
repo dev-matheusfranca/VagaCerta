@@ -15,7 +15,9 @@ from notification.config import (
     KAFKA_BOOTSTRAP_SERVERS,
     RABBITMQ_URL,
     SMTP_HOST,
+    SMTP_PASSWORD,
     SMTP_PORT,
+    SMTP_USERNAME,
     WHATSAPP_API_URL,
     WHATSAPP_PHONE_NUMBER_ID,
     WHATSAPP_TOKEN,
@@ -35,7 +37,16 @@ async def main() -> None:
     workers: list[Coroutine[None, None, None]] = [
         mailer.run_worker(
             channel,
-            partial(aiosmtplib.send, hostname=SMTP_HOST, port=SMTP_PORT),
+            # Na 465 o TLS é implícito; nas outras portas o aiosmtplib faz STARTTLS se o
+            # servidor oferecer.
+            partial(
+                aiosmtplib.send,
+                hostname=SMTP_HOST,
+                port=SMTP_PORT,
+                username=SMTP_USERNAME,
+                password=SMTP_PASSWORD,
+                use_tls=SMTP_PORT == 465,
+            ),
             mailer.RETRY_DELAYS,
         )
     ]
