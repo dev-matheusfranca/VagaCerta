@@ -31,7 +31,7 @@ def database_url():
 @pytest.fixture(scope="module")
 def provider_url(database_url, serve):
     return serve(
-        create_app(database_url, TokenVerifier("http://keycloak.test", lambda _: "unused"))
+        create_app(database_url, TokenVerifier("http://keycloak.test", lambda _: "unused"), None)
     )
 
 
@@ -45,6 +45,7 @@ async def prepare(database_url: str, state: str, parameters: dict[str, str]) -> 
                 Business(
                     id=business,
                     name="Barbearia Navalha de Ouro",
+                    slug="barbearia-navalha-de-ouro",
                     category="barbearia",
                     description="Cortes e barba",
                     address="Av. Brasil, 1200",

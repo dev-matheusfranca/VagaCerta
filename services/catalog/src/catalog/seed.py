@@ -24,6 +24,7 @@ def businesses() -> list[Business]:
         Business(
             id=UUID("6384a99a-146a-4b11-8e9b-db99b79e8fd2"),
             name="Barbearia Navalha de Ouro",
+            slug="barbearia-navalha-de-ouro",
             category="barbearia",
             description="Cortes clássicos e modernos, barba na toalha quente e um bom café.",
             address="Av. Brasil, 1200 · Zona 01, Maringá/PR",
@@ -49,6 +50,7 @@ def businesses() -> list[Business]:
         Business(
             id=UUID("82e6f4b6-a076-4690-85f3-ca4b4bc17c49"),
             name="Studio Bella Unhas",
+            slug="studio-bella-unhas",
             category="beleza",
             description="Manicure, pedicure e design de sobrancelhas com atendimento hora marcada.",
             address="Rua Néo Alves Martins, 450 · Centro, Maringá/PR",
@@ -74,6 +76,7 @@ def businesses() -> list[Business]:
         Business(
             id=UUID("711fa378-fb4e-429e-bd5e-6a3f856ab875"),
             name="Clínica Sorriso Pleno",
+            slug="clinica-sorriso-pleno",
             category="saude",
             description="Odontologia para toda a família: avaliação, limpeza e ortodontia.",
             address="Av. Tiradentes, 890 · Zona 03, Maringá/PR",
@@ -99,6 +102,7 @@ def businesses() -> list[Business]:
         Business(
             id=UUID("f075764e-6483-48a9-a6ae-f5629514acf2"),
             name="Espaço Zen Massoterapia",
+            slug="espaco-zen-massoterapia",
             category="bem-estar",
             description="Massagens relaxantes e terapêuticas para aliviar a rotina.",
             address="Rua Santos Dumont, 2100 · Zona 07, Maringá/PR",

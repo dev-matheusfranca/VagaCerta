@@ -1,9 +1,9 @@
 from datetime import time
-from typing import Self
+from typing import Annotated, Self
 from uuid import UUID
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 
 class Schema(BaseModel):
@@ -42,25 +42,54 @@ class Service(ServiceIn):
     id: UUID
 
 
+def check_timezone(value: str) -> str:
+    try:
+        ZoneInfo(value)
+    except (ZoneInfoNotFoundError, ValueError):
+        raise ValueError("Fuso horário desconhecido") from None
+    return value
+
+
+Timezone = Annotated[str, AfterValidator(check_timezone)]
+Slug = Annotated[str, Field(pattern=r"^[a-z0-9-]{3,60}$")]
+
+
 class BusinessIn(Schema):
     name: str = Field(min_length=2, max_length=120)
     category: str = Field(max_length=40)
     description: str = Field(max_length=500)
     address: str = Field(max_length=200)
-    timezone: str = "America/Sao_Paulo"
+    timezone: Timezone = "America/Sao_Paulo"
+    slug: Slug | None = None
+    phone: str = Field("", max_length=20)
+    min_advance_minutes: int = Field(60, ge=0)
+    max_advance_days: int = Field(60, ge=1, le=365)
+    cancel_deadline_hours: int = Field(2, ge=0)
+    buffer_minutes: int = Field(0, ge=0, le=120)
 
-    @field_validator("timezone")
-    @classmethod
-    def check_timezone(cls, value: str) -> str:
-        try:
-            ZoneInfo(value)
-        except (ZoneInfoNotFoundError, ValueError):
-            raise ValueError("Fuso horário desconhecido") from None
-        return value
+
+class BusinessPatch(Schema):
+    name: str | None = Field(None, min_length=2, max_length=120)
+    category: str | None = Field(None, max_length=40)
+    description: str | None = Field(None, max_length=500)
+    address: str | None = Field(None, max_length=200)
+    timezone: Timezone | None = None
+    slug: Slug | None = None
+    phone: str | None = Field(None, max_length=20)
+    min_advance_minutes: int | None = Field(None, ge=0)
+    max_advance_days: int | None = Field(None, ge=1, le=365)
+    cancel_deadline_hours: int | None = Field(None, ge=0)
+    buffer_minutes: int | None = Field(None, ge=0, le=120)
+
+
+class Activation(Schema):
+    active: bool
 
 
 class Business(BusinessIn):
     id: UUID
+    slug: str
+    active: bool
 
 
 class BusinessDetail(Business):
