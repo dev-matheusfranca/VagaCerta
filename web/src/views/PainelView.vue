@@ -56,6 +56,8 @@ function logout() {
   keycloak.logout({ redirectUri: `${location.origin}/` })
 }
 
+// Bloqueios e agendamentos ficam em listas separadas; o order do flex os põe na ordem do dia.
+const minutes = (iso: string) => new Date(iso).getHours() * 60 + new Date(iso).getMinutes()
 const services = computed(() => new Map(business.value?.services.map((s) => [s.id, s])))
 const columns = computed(() =>
   business.value?.professionals.map((professional) => ({
@@ -303,10 +305,11 @@ async function cancel(booking: Booking) {
           >
             Agenda livre neste dia.
           </p>
-          <ul v-else class="mt-5 space-y-2">
+          <ul v-else class="mt-5 flex flex-col gap-2">
             <li
               v-for="block in column.blocks"
               :key="block.id"
+              :style="{ order: minutes(block.starts_at) }"
               class="flex items-center gap-4 rounded-2xl bg-slate-100 p-3 text-ink/60"
             >
               <span class="w-24 shrink-0 text-sm font-bold tabular-nums">
@@ -328,6 +331,7 @@ async function cancel(booking: Booking) {
             <li
               v-for="booking in column.bookings"
               :key="booking.id"
+              :style="{ order: minutes(booking.starts_at) }"
               :class="booking.status === 'held' ? 'bg-amber-50 ring-amber-200/70' : 'bg-canvas ring-transparent'"
               class="flex items-center gap-4 rounded-2xl p-3 ring-1"
             >
