@@ -41,6 +41,17 @@ def reminder(booking: BookingDetails) -> EmailMessage:
     )
 
 
+def rescheduled(booking: BookingDetails) -> EmailMessage:
+    return _email(
+        booking,
+        subject=f"Agendamento remarcado: {booking.service_name} · {booking.business_name}",
+        label="Agendamento remarcado",
+        title=f"Seu horário mudou, {_first_name(booking)}",
+        intro="O estabelecimento remarcou seu atendimento. Confira o novo horário abaixo.",
+        accent="#168373",
+    )
+
+
 def cancellation(booking: BookingDetails) -> EmailMessage:
     return _email(
         booking,
@@ -99,7 +110,8 @@ def _email(
 
     message = EmailMessage()
     message["From"] = SENDER
-    message["To"] = formataddr((booking.customer_name, booking.customer_email))
+    # O consumidor só monta e-mail para quem tem endereço.
+    message["To"] = formataddr((booking.customer_name, booking.customer_email or ""))
     message["Subject"] = subject
     message.set_content(
         "\n".join([title, "", intro, "", *(f"{k}: {v}" for k, v in details.items()), "", link, ""])
