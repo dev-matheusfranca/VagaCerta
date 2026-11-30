@@ -1,0 +1,120 @@
+# Alertas de produção, montados pelo docker-compose.prod.yml. Cada consulta só devolve séries quando há
+# problema; o limiar B dispara para qualquer série. $$ escapa o $ da interpolação de variáveis do Grafana.
+apiVersion: 1
+
+contactPoints:
+  - orgId: 1
+    name: VagaCerta
+    receivers:
+      - uid: vagacerta-email
+        type: email
+        settings:
+          addresses: ${ALERT_EMAIL}
+
+policies:
+  - orgId: 1
+    receiver: VagaCerta
+    group_by: [alertname]
+
+groups:
+  - orgId: 1
+    name: VagaCerta
+    folder: VagaCerta
+    interval: 1m
+    rules:
+      - uid: vc-servico-fora
+        title: Serviço sem enviar métricas
+        condition: B
+        for: 2m
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: "{{ $$labels.job }} parou de enviar métricas: pode estar fora do ar."
+        data:
+          - refId: A
+            relativeTimeRange: { from: 3600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: count by (job) (max_over_time(target_info[1h])) unless count by (job) (target_info)
+          - &threshold
+            refId: B
+            datasourceUid: __expr__
+            model:
+              refId: B
+              type: threshold
+              expression: A
+              conditions: [{ evaluator: { type: gt, params: [0] } }]
+
+      - uid: vc-fila-email-parada
+        title: Fila de e-mail parada
+        condition: B
+        for: 15m
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: "{{ $$values.A.Value }} e-mails esperando na fila notification.email há 15 minutos."
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: sum(rabbitmq_detailed_queue_messages{queue="notification.email"}) > 0
+          - *threshold
+
+      - uid: vc-email-dead-letter
+        title: Dead-letter de e-mail crescendo
+        condition: B
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: "E-mails foram para notification.email.dead depois de esgotar as tentativas."
+        data:
+          - refId: A
+            relativeTimeRange: { from: 1800, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: delta(rabbitmq_detailed_queue_messages{queue="notification.email.dead"}[30m]) > 0
+          - *threshold
+
+      - uid: vc-gateway-5xx
+        title: Erros 5xx no gateway
+        condition: B
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: "{{ $$labels.service }} respondeu 5xx mais de 5 vezes em 5 minutos."
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: sum by (service) (increase(traefik_service_requests_total{code=~"5.."}[5m])) > 5
+          - *threshold
+
+      - uid: vc-disco
+        title: Disco quase cheio
+        condition: B
+        for: 10m
+        noDataState: OK
+        execErrState: Error
+        annotations:
+          summary: "Disco do Docker com {{ humanizePercentage $$values.A.Value }} de uso."
+        data:
+          - refId: A
+            relativeTimeRange: { from: 600, to: 0 }
+            datasourceUid: prometheus
+            model:
+              refId: A
+              instant: true
+              expr: max(system_filesystem_utilization_ratio{mountpoint="/"}) > 0.85
+          - *threshold
