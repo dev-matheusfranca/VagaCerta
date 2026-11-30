@@ -5,6 +5,34 @@ Todas as mudanças relevantes do projeto ficam registradas neste arquivo.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [Não lançado]
+
+### Adicionado
+
+- Cadastro do dono pelo site, com confirmação de e-mail e "Esqueci minha senha"; no primeiro acesso, o
+  dono cria o próprio estabelecimento.
+- Configurações no painel: dados do estabelecimento, serviços, profissionais com expediente semanal e
+  regras da agenda (antecedência mínima, janela máxima, prazo para o cliente cancelar e intervalo entre
+  atendimentos).
+- Página pública de cada estabelecimento pelo endereço próprio (`/navalha-de-ouro`).
+- Agenda do dono: encaixe de balcão ou telefone, remarcação (evento `booking.rescheduled`), bloqueio de
+  horários (almoço, folga, feriado, férias) e lista de clientes com total e faltas.
+- Telefone do cliente no agendamento e na lista de espera.
+- Lembretes, confirmações, remarcações, cancelamentos e vagas da lista de espera pelo WhatsApp (Cloud API
+  da Meta), ligados quando há token.
+- Serviço Billing: planos Solo e Equipe, teste grátis de 14 dias, assinatura no Asaas (sandbox), webhook
+  de pagamento e desativação do estabelecimento com teste vencido ou pagamento atrasado.
+- Card "Minha assinatura" no painel.
+- Produção: `docker-compose.prod.yml` com HTTPS do Let's Encrypt, segredos no `.env`, SMTP com
+  autenticação, backup diário dos bancos com teste de restauração, alertas no Grafana e o guia
+  [deploy-producao.md](docs/deploy-producao.md).
+- Home voltada ao dono do negócio, com preços e perguntas frequentes.
+
+### Alterado
+
+- O menu só mostra o Assistente quando ele está no ar.
+- Plural correto nas contagens do painel e nome acessível nos botões de data e horário.
+
 ## [0.8.3] - 2026-10-26
 
 ### Alterado
