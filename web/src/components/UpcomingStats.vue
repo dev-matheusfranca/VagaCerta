@@ -2,7 +2,7 @@
 import { BellRing, CalendarCheck, CalendarX2, Wallet } from 'lucide-vue-next'
 import { computed, onMounted, ref } from 'vue'
 import { api, type DayStats } from '../api'
-import { currency } from '../format'
+import { currency, plural } from '../format'
 
 const props = defineProps<{ businessId: string; timezone: string }>()
 
@@ -69,7 +69,7 @@ const kpis = computed(() => {
       value: String(bookings - cancellations),
       hint: capacity
         ? `${Math.round((booked / capacity) * 100)}% da agenda ocupada`
-        : `${bookings} feitos no período`,
+        : `${plural(bookings, 'feito')} no período`,
     },
     {
       icon: CalendarX2,
@@ -82,7 +82,7 @@ const kpis = computed(() => {
       icon: BellRing,
       label: 'Recuperados pela fila',
       value: String(recovered),
-      hint: `${currency(recoveredRevenue)} de ${offers} ${offers === 1 ? 'oferta' : 'ofertas'}`,
+      hint: `${currency(recoveredRevenue)} de ${plural(offers, 'oferta')}`,
     },
   ]
 })
@@ -122,7 +122,7 @@ const kpis = computed(() => {
       <div
         v-for="day in days"
         :key="day.iso"
-        :title="`Dia ${day.label}: ${day.booked} confirmados, ${day.cancelled} cancelados, ${day.recovered} recuperados pela fila`"
+        :title="`Dia ${day.label}: ${plural(day.booked, 'confirmado')}, ${plural(day.cancelled, 'cancelado')}, ${plural(day.recovered, 'recuperado')} pela fila`"
         class="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1"
       >
         <span v-if="day.recovered" class="size-2 rounded-full bg-amber-400" />

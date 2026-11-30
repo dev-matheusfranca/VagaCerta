@@ -5,6 +5,7 @@ import { keycloak } from './auth'
 import './style.css'
 import AssistantView from './views/AssistantView.vue'
 import BookingView from './views/BookingView.vue'
+import BusinessesView from './views/BusinessesView.vue'
 import BusinessView from './views/BusinessView.vue'
 import HomeView from './views/HomeView.vue'
 import OfferView from './views/OfferView.vue'
@@ -17,6 +18,7 @@ const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', name: 'home', component: HomeView },
+    { path: '/estabelecimentos', name: 'businesses', component: BusinessesView },
     { path: '/estabelecimentos/:id', name: 'business', component: BusinessView, props: true },
     { path: '/agendamentos/:id', name: 'booking', component: BookingView, props: true },
     { path: '/ofertas/:id', name: 'offer', component: OfferView, props: true },

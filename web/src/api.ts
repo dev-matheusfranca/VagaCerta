@@ -216,3 +216,9 @@ export const api = {
       body: JSON.stringify({ messages }),
     }),
 }
+
+// O assistente só sobe com o perfil `ai`: sem ele o gateway responde 502.
+export const assistantOnline = fetch('/api/assistant/openapi.json').then(
+  (response) => response.ok,
+  () => false,
+)

@@ -156,7 +156,7 @@ async function claim() {
           </button>
           <RouterLink
             v-else
-            :to="{ name: 'home', hash: '#estabelecimentos' }"
+            :to="{ name: 'businesses' }"
             class="flex w-full items-center justify-center rounded-full bg-brand-700 py-3.5 font-bold text-white transition hover:bg-brand-800"
           >
             Ver outros horários
