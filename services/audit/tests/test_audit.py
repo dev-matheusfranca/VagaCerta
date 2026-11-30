@@ -109,7 +109,7 @@ async def test_a_tampered_record_breaks_the_chain_from_that_point(session, clien
 
 
 async def test_the_owner_follows_what_happened_to_a_booking(session, client):
-    for type in ("booking.created", "booking.cancelled"):
+    for type in ("booking.created", "booking.rescheduled", "booking.cancelled"):
         await record(session, "booking.events", event(type))
     await record(session, "booking.events", event("booking.created", booking_id=uuid4()))
 
@@ -123,5 +123,9 @@ async def test_the_owner_follows_what_happened_to_a_booking(session, client):
         f"/bookings/{uuid4()}/trail", headers=token("owner", businesses=(str(BUSINESS),))
     )
 
-    assert [entry["type"] for entry in owner.json()] == ["booking.created", "booking.cancelled"]
+    assert [entry["type"] for entry in owner.json()] == [
+        "booking.created",
+        "booking.rescheduled",
+        "booking.cancelled",
+    ]
     assert (stranger.status_code, unknown.status_code) == (403, 404)

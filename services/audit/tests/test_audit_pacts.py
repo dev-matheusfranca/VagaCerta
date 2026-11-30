@@ -47,7 +47,12 @@ def expect(provider: str, *types: str) -> None:
 
 def test_records_every_booking_event():
     expect(
-        "booking", "booking.created", "booking.cancelled", "booking.completed", "booking.no_show"
+        "booking",
+        "booking.created",
+        "booking.rescheduled",
+        "booking.cancelled",
+        "booking.completed",
+        "booking.no_show",
     )
 
 
