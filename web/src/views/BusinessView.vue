@@ -120,7 +120,7 @@ async function submit() {
       />
       <div class="relative mx-auto max-w-6xl px-4 pt-6 pb-24 sm:px-6">
         <RouterLink
-          :to="{ name: 'home', hash: '#estabelecimentos' }"
+          :to="{ name: 'businesses' }"
           class="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-200 transition hover:text-white"
         >
           <ArrowLeft class="size-4" /> Estabelecimentos
