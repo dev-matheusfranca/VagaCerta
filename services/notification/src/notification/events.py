@@ -11,7 +11,7 @@ class BookingDetails(BaseModel):
     starts_at: AwareDatetime
     ends_at: AwareDatetime
     customer_name: str
-    customer_email: str
+    customer_email: str | None
     customer_phone: str | None = None
     business_name: str
     business_address: str
@@ -28,6 +28,12 @@ class BookingRef(BaseModel):
 class BookingCreated(BaseModel):
     event_id: UUID
     type: Literal["booking.created"]
+    data: BookingDetails
+
+
+class BookingRescheduled(BaseModel):
+    event_id: UUID
+    type: Literal["booking.rescheduled"]
     data: BookingDetails
 
 
@@ -48,5 +54,5 @@ class OfferCreated(BaseModel):
     data: OfferDetails
 
 
-Event = BookingCreated | BookingCancelled | OfferCreated
+Event = BookingCreated | BookingRescheduled | BookingCancelled | OfferCreated
 event_adapter: TypeAdapter[Event] = TypeAdapter(Annotated[Event, Field(discriminator="type")])

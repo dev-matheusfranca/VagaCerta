@@ -17,6 +17,7 @@ router = APIRouter()
 
 EventType = Literal[
     "booking.created",
+    "booking.rescheduled",
     "booking.cancelled",
     "booking.completed",
     "booking.no_show",

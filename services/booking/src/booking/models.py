@@ -19,11 +19,25 @@ class Booking(Base):
     professional_id: Mapped[uuid.UUID]
     service_id: Mapped[uuid.UUID]
     customer_name: Mapped[str] = mapped_column(String(120))
-    customer_email: Mapped[str] = mapped_column(String(254))
+    customer_email: Mapped[str | None] = mapped_column(String(254))
+    customer_phone: Mapped[str | None] = mapped_column(String(20))
     starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     status: Mapped[str] = mapped_column(String(20), default="confirmed")
     hold_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class TimeBlock(Base):
+    """Período sem atendimento; sem profissional, vale para o estabelecimento todo."""
+
+    __tablename__ = "time_blocks"
+
+    id: Mapped[uuid.UUID] = mapped_column(primary_key=True, default=uuid.uuid4)
+    business_id: Mapped[uuid.UUID]
+    professional_id: Mapped[uuid.UUID | None]
+    starts_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    ends_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    reason: Mapped[str] = mapped_column(String(120))
 
 
 class OutboxEvent(Base):

@@ -35,6 +35,11 @@ class Business(BaseModel):
     timezone: str
     professionals: list[Professional]
     services: list[Service]
+    active: bool = True
+    min_advance_minutes: int = 60
+    max_advance_days: int = 60
+    cancel_deadline_hours: int = 2
+    buffer_minutes: int = 0
 
 
 class CatalogClient:

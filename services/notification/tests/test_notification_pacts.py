@@ -13,6 +13,7 @@ BOOKING = {
     "ends_at": match.regex("2030-01-08T13:30:00+00:00", regex=DATETIME),
     "customer_name": match.str("Ana Souza"),
     "customer_email": match.str("ana@example.com"),
+    "customer_phone": match.str("+5511987654321"),
     "business_name": match.str("Barbearia Navalha de Ouro"),
     "business_address": match.str("Av. Brasil, 1200"),
     "timezone": match.str("America/Sao_Paulo"),
@@ -48,6 +49,7 @@ def test_reads_booking_events():
         "booking",
         {
             "booking.created": BOOKING,
+            "booking.rescheduled": BOOKING,
             "booking.cancelled": {"booking_id": BOOKING["booking_id"]},
         },
     )

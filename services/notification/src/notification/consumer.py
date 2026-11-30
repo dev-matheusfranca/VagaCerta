@@ -10,7 +10,14 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from notification import emails, whatsapp
 from notification.domain import remind_at
-from notification.events import BookingCreated, BookingDetails, Event, OfferCreated, event_adapter
+from notification.events import (
+    BookingCreated,
+    BookingDetails,
+    BookingRescheduled,
+    Event,
+    OfferCreated,
+    event_adapter,
+)
 from notification.models import Booking, ProcessedEvent
 
 logger = logging.getLogger(__name__)
@@ -30,20 +37,32 @@ async def handle_event(
     if await session.get(ProcessedEvent, event.event_id):
         return
     session.add(ProcessedEvent(id=event.event_id))
-    if isinstance(event, BookingCreated):
-        session.add(
+    # Agendamentos de balcão podem vir sem e-mail: não há para quem mandar.
+    if isinstance(event, BookingCreated | BookingRescheduled):
+        details = event.data
+        # A remarcação sobrescreve o horário guardado e agenda de novo o lembrete.
+        await session.merge(
             Booking(
-                id=event.data.booking_id,
-                details=event.data.model_dump(mode="json"),
-                remind_at=remind_at(event.data.starts_at, now),
+                id=details.booking_id,
+                details=details.model_dump(mode="json"),
+                remind_at=(
+                    remind_at(details.starts_at, now)
+                    if details.customer_email or details.customer_phone
+                    else None
+                ),
+                reminded_at=None,
             )
         )
-        await publish(emails.confirmation(event.data))
+        if details.customer_email:
+            write = emails.confirmation if isinstance(event, BookingCreated) else emails.rescheduled
+            await publish(write(details))
     elif isinstance(event, OfferCreated):
         await publish(emails.offer(event.data))
     elif booking := await session.get(Booking, event.data.booking_id):
         booking.cancelled_at = now
-        await publish(emails.cancellation(BookingDetails.model_validate(booking.details)))
+        details = BookingDetails.model_validate(booking.details)
+        if details.customer_email:
+            await publish(emails.cancellation(details))
     if publish_whatsapp is not None:
         await whatsapp.notify(event, session, publish_whatsapp)
     await session.commit()

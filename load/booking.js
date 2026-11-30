@@ -65,6 +65,7 @@ export function race({ choice, slot }) {
       starts_at: slot,
       customer_name: `Cliente ${__VU}`,
       customer_email: `cliente${__VU}@example.com`,
+      customer_phone: '(11) 98765-4321',
     }),
     { headers: { 'Content-Type': 'application/json' }, tags: { name: 'POST /bookings' } },
   )

@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from waitlist import saga
 from waitlist.booking_client import BookingClient, booking_client
 from waitlist.config import DATABASE_URL, KAFKA_BOOTSTRAP_SERVERS, OFFER_MINUTES
-from waitlist.events import BOOKING_TOPIC, BookingCancelled
+from waitlist.events import BOOKING_TOPIC, SlotFreed
 from waitlist.models import OutboxEvent
 
 Sessionmaker = async_sessionmaker[AsyncSession]
@@ -27,14 +27,14 @@ async def consume_cancellations(
 ) -> None:
     async for record in consumer:
         try:
-            event = BookingCancelled.model_validate_json(record.value)
+            event = SlotFreed.model_validate_json(record.value)
         except ValidationError:
             pass  # outros tipos de evento, ou cancelamentos antigos que ainda não traziam o horário
         else:
             # Continua o trace de quem cancelou, que chega nos cabeçalhos da mensagem.
             carrier = {key: value.decode() for key, value in record.headers}
             with tracer.start_as_current_span(
-                "process booking.cancelled",
+                f"process {event.type}",
                 context=propagate.extract(carrier),
                 kind=trace.SpanKind.CONSUMER,
             ):

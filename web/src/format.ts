@@ -42,6 +42,27 @@ export function longDate(iso: string, timeZone: string) {
   })
 }
 
+/** "11987654321" ou "+5511987654321" vira "(11) 98765-4321", também enquanto a pessoa digita. */
+export function maskPhone(value: string) {
+  const digits = value
+    .replace(/\D/g, '')
+    .replace(/^55(?=\d{10,11}$)/, '')
+    .slice(0, 11)
+  if (digits.length <= 2) return digits && `(${digits}`
+  const split = digits.length === 11 ? 7 : 6
+  const rest = digits.length > split ? `-${digits.slice(split)}` : ''
+  return `(${digits.slice(0, 2)}) ${digits.slice(2, split)}${rest}`
+}
+
+/** Data e hora de parede no fuso do estabelecimento, em ISO com o deslocamento (ex.: -03:00). */
+export function zonedIso(date: string, clock: string, timeZone: string) {
+  const offset = new Intl.DateTimeFormat('en-US', { timeZone, timeZoneName: 'longOffset' })
+    .formatToParts(new Date(`${date}T12:00:00Z`))
+    .find((part) => part.type === 'timeZoneName')!
+    .value.slice(3)
+  return `${date}T${clock}:00${offset || '+00:00'}`
+}
+
 export function initials(name: string) {
   return name
     .replace(/^Dra?\.\s/, '')

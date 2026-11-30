@@ -66,6 +66,7 @@ def test_waitlist_honours_its_consumer_contracts(database_url, catalog, provider
         service_id=uuid4(),
         customer_name="Ana Souza",
         customer_email="ana@example.com",
+        customer_phone="+5511987654321",
         details={
             "business_name": "Clínica Sorriso Pleno",
             "business_address": "Av. Tiradentes, 890",

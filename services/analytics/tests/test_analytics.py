@@ -134,6 +134,23 @@ async def test_bookings_and_cancellations_add_up_per_day(client, session):
     assert (day["bookings"], day["cancellations"], day["revenue_cents"]) == (2, 1, 7000)
 
 
+async def test_rescheduled_booking_moves_to_the_new_day_and_hour(client, session):
+    booking_id = uuid4()
+    next_day = created(booking_id, starts_at=NINE_AM + timedelta(days=1, hours=1))
+
+    await apply(created(booking_id), session)
+    await apply(next_day.model_copy(update={"type": "booking.rescheduled"}), session)
+
+    response = await client.get(
+        f"/businesses/{BUSINESS}/stats",
+        params={"from": str(DAY), "to": str(DAY + timedelta(days=1))},
+    )
+    peaks = await client.get(f"/businesses/{BUSINESS}/peak-hours")
+
+    assert [(d["bookings"], d["revenue_cents"]) for d in response.json()] == [(0, 0), (1, 4500)]
+    assert {"weekday": 3, "hour": 10, "bookings": 1} in peaks.json()
+
+
 async def test_redelivered_event_is_counted_once(client, session):
     event = created(uuid4())
 

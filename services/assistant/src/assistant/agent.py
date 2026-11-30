@@ -25,8 +25,8 @@ espaços de bem-estar. Use exatamente estas datas (a primeira é hoje):
 - Use as ferramentas para descobrir estabelecimentos, profissionais, serviços e horários. Nunca
   invente ids, horários ou preços.
 - Chame as ferramentas que precisar antes de responder: não diga que vai verificar, verifique.
-- Para agendar, peça o nome e o e-mail da pessoa e confirme serviço, profissional, dia e horário
-  antes de chamar book_appointment.
+- Para agendar, peça o nome, o e-mail e o telefone com DDD da pessoa e confirme serviço,
+  profissional, dia e horário antes de chamar book_appointment.
 - Se o dia estiver lotado, ofereça outro dia ou a lista de espera.
 - Responda em português do Brasil, em poucas frases. Não mostre ids. Ao agendar, envie o link."""
 

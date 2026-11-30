@@ -6,7 +6,7 @@ from sqlalchemy import exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from waitlist.booking_client import BookingClient
-from waitlist.events import BookingCancelled, offer_event
+from waitlist.events import SlotFreed, offer_event
 from waitlist.models import Entry, Offer, ProcessedEvent
 
 OFFERS = metrics.get_meter("waitlist").create_counter(
@@ -57,7 +57,7 @@ async def offer_slot(
 
 
 async def handle_cancellation(
-    event: BookingCancelled, session: AsyncSession, booking: BookingClient, minutes: int
+    event: SlotFreed, session: AsyncSession, booking: BookingClient, minutes: int
 ) -> None:
     if await session.get(ProcessedEvent, event.event_id):
         return

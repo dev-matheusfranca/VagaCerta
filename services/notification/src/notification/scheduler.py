@@ -28,7 +28,8 @@ async def send_due_reminders(
     sent = 0
     for booking in bookings:
         details = BookingDetails.model_validate(booking.details)
-        await publish(emails.reminder(details))
+        if details.customer_email:
+            await publish(emails.reminder(details))
         if publish_whatsapp is not None:
             await publish_whatsapp(whatsapp.REMINDER, details)
         booking.reminded_at = now

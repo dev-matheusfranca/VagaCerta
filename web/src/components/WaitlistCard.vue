@@ -2,6 +2,7 @@
 import { BellRing, Check, LoaderCircle } from 'lucide-vue-next'
 import { ref } from 'vue'
 import { api, ApiError } from '../api'
+import { maskPhone } from '../format'
 
 const props = defineProps<{
   businessId: string
@@ -12,6 +13,7 @@ const props = defineProps<{
 
 const name = ref('')
 const email = ref('')
+const phone = ref('')
 const position = ref<number>()
 const sending = ref(false)
 const error = ref('')
@@ -27,6 +29,7 @@ async function join() {
       day: props.day,
       customer_name: name.value,
       customer_email: email.value,
+      customer_phone: phone.value,
     })
     position.value = entry.position
   } catch (e) {
@@ -60,7 +63,7 @@ async function join() {
     </div>
 
     <form v-if="!position" class="mt-4" @submit.prevent="join">
-      <div class="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
+      <div class="grid gap-3 sm:grid-cols-[1fr_1fr_1fr_auto]">
         <label>
           <span class="sr-only">Seu nome</span>
           <input
@@ -81,6 +84,20 @@ async function join() {
             autocomplete="email"
             placeholder="voce@email.com"
             class="w-full rounded-xl border border-amber-200 bg-white px-4 py-2.5 outline-none transition focus:border-amber-400 focus:ring-4 focus:ring-amber-400/20"
+          />
+        </label>
+        <label>
+          <span class="sr-only">Seu celular (WhatsApp)</span>
+          <input
+            :value="phone"
+            type="tel"
+            required
+            pattern="\(\d{2}\) \d{4,5}-\d{4}"
+            title="DDD e número, como (11) 98765-4321"
+            autocomplete="tel-national"
+            placeholder="(11) 98765-4321"
+            class="w-full rounded-xl border border-amber-200 bg-white px-4 py-2.5 outline-none transition focus:border-amber-400 focus:ring-4 focus:ring-amber-400/20"
+            @input="phone = maskPhone(($event.target as HTMLInputElement).value)"
           />
         </label>
         <button
