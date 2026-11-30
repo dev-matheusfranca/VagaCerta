@@ -2,6 +2,7 @@
 import { CalendarCheck, Clock, Gauge, UserX } from 'lucide-vue-next'
 import { computed, onMounted, ref } from 'vue'
 import { api, type DayStats, type HourStats } from '../api'
+import { plural } from '../format'
 
 const props = defineProps<{ businessId: string; timezone: string }>()
 
@@ -62,7 +63,7 @@ const kpis = computed(() => {
       icon: Clock,
       label: 'Horário de pico',
       value: peak ? `${WEEKDAYS[peak.weekday]}, ${peak.hour}h` : '—',
-      hint: peak ? `${peak.bookings} agendamentos` : 'Sem agendamentos ainda',
+      hint: peak ? plural(peak.bookings, 'agendamento') : 'Sem agendamentos ainda',
     },
   ]
 })
@@ -135,7 +136,7 @@ const heatmap = computed(() => {
             <td
               v-for="cell in row.cells"
               :key="cell.hour"
-              :title="`${row.label}, ${cell.hour}h: ${cell.bookings} agendamentos`"
+              :title="`${row.label}, ${cell.hour}h: ${plural(cell.bookings, 'agendamento')}`"
               :style="{
                 backgroundColor: `color-mix(in oklab, var(--color-brand-600) ${cell.strength}%, var(--color-canvas))`,
               }"

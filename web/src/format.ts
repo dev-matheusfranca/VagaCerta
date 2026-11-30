@@ -25,6 +25,10 @@ export function price(cents: number) {
   return cents === 0 ? 'Grátis' : currency(cents)
 }
 
+export function plural(count: number, one: string, many = `${one}s`) {
+  return `${count} ${count === 1 ? one : many}`
+}
+
 export function time(iso: string, timeZone: string) {
   return new Date(iso).toLocaleTimeString('pt-BR', { timeZone, hour: '2-digit', minute: '2-digit' })
 }
