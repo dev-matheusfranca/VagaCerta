@@ -16,6 +16,11 @@ x-app: &app
   ports: !reset []
 
 services:
+  billing-db:
+    <<: *db
+    environment: { POSTGRES_PASSWORD: *pg-password }
+    volumes: [billing-db:/var/lib/postgresql/data]
+
   catalog-db:
     <<: *db
     environment: { POSTGRES_PASSWORD: *pg-password }
@@ -105,6 +110,22 @@ services:
     environment:
       DATABASE_URL: postgresql+asyncpg://vagacerta:${POSTGRES_PASSWORD}@analytics-db:5432/analytics
       KEYCLOAK_ISSUER: *issuer
+
+  billing:
+    <<: *app
+    environment:
+      DATABASE_URL: postgresql+asyncpg://vagacerta:${POSTGRES_PASSWORD}@billing-db:5432/billing
+      KEYCLOAK_ISSUER: *issuer
+      CLIENT_SECRET: ${BILLING_CLIENT_SECRET:?defina BILLING_CLIENT_SECRET no .env}
+    depends_on:
+      keycloak-config: { condition: service_completed_successfully }
+
+  billing-worker:
+    <<: *app
+    environment:
+      DATABASE_URL: postgresql+asyncpg://vagacerta:${POSTGRES_PASSWORD}@billing-db:5432/billing
+      KEYCLOAK_ISSUER: *issuer
+      CLIENT_SECRET: ${BILLING_CLIENT_SECRET}
 
   analytics-worker:
     <<: *app
@@ -272,7 +293,7 @@ services:
     environment:
       PGUSER: vagacerta
       PGPASSWORD: *pg-password
-      DATABASES: catalog booking waitlist analytics audit webhooks notification keycloak
+      DATABASES: catalog booking waitlist analytics audit webhooks notification billing keycloak
       BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
     volumes:
       - ./deploy/prod/backup.sh:/backup.sh:ro
@@ -286,6 +307,7 @@ services:
       webhooks-db: { condition: service_healthy }
       notification-db: { condition: service_healthy }
       keycloak-db: { condition: service_healthy }
+      billing-db: { condition: service_healthy }
 
   mailpit:
     profiles: [dev]
@@ -302,6 +324,7 @@ volumes:
   webhooks-db:
   notification-db:
   keycloak-db:
+  billing-db:
   rabbitmq:
   kafka:
   lgtm:
