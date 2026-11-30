@@ -8,7 +8,7 @@ from opentelemetry import propagate, trace
 from pydantic import ValidationError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from notification import emails
+from notification import emails, whatsapp
 from notification.domain import remind_at
 from notification.events import BookingCreated, BookingDetails, Event, OfferCreated, event_adapter
 from notification.models import Booking, ProcessedEvent
@@ -20,7 +20,11 @@ Publish = Callable[[EmailMessage], Awaitable[None]]
 
 
 async def handle_event(
-    event: Event, session: AsyncSession, publish: Publish, now: datetime
+    event: Event,
+    session: AsyncSession,
+    publish: Publish,
+    now: datetime,
+    publish_whatsapp: whatsapp.Publish | None = None,
 ) -> None:
     # O Kafka entrega at-least-once; o event_id deduplica.
     if await session.get(ProcessedEvent, event.event_id):
@@ -40,11 +44,16 @@ async def handle_event(
     elif booking := await session.get(Booking, event.data.booking_id):
         booking.cancelled_at = now
         await publish(emails.cancellation(BookingDetails.model_validate(booking.details)))
+    if publish_whatsapp is not None:
+        await whatsapp.notify(event, session, publish_whatsapp)
     await session.commit()
 
 
 async def consume(
-    consumer: AIOKafkaConsumer, sessionmaker: async_sessionmaker[AsyncSession], publish: Publish
+    consumer: AIOKafkaConsumer,
+    sessionmaker: async_sessionmaker[AsyncSession],
+    publish: Publish,
+    publish_whatsapp: whatsapp.Publish | None,
 ) -> None:
     async for record in consumer:
         try:
@@ -59,5 +68,5 @@ async def consume(
                 kind=trace.SpanKind.CONSUMER,
             ):
                 async with sessionmaker() as session:
-                    await handle_event(event, session, publish, datetime.now(UTC))
+                    await handle_event(event, session, publish, datetime.now(UTC), publish_whatsapp)
         await consumer.commit()

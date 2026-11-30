@@ -279,6 +279,8 @@ services:
       SMTP_HOST: mailpit
       SMTP_PORT: 1025
       WEB_URL: http://localhost:8080
+      WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
+      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
     depends_on:
       notification-db: { condition: service_healthy }
       kafka: { condition: service_healthy }

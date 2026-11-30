@@ -12,6 +12,7 @@ class BookingDetails(BaseModel):
     ends_at: AwareDatetime
     customer_name: str
     customer_email: str
+    customer_phone: str | None = None
     business_name: str
     business_address: str
     timezone: str

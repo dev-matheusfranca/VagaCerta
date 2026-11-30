@@ -112,6 +112,8 @@ workloads:
       SMTP_HOST: mailpit
       SMTP_PORT: "1025"
       WEB_URL: http://localhost:8080
+      WHATSAPP_TOKEN: ""
+      WHATSAPP_PHONE_NUMBER_ID: ""
     waitFor: [postgres:5432, kafka:9092, rabbitmq:5672]
 
   analytics:
