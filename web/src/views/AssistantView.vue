@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { BotMessageSquare, SendHorizontal, Wrench } from 'lucide-vue-next'
 import { computed, nextTick, ref } from 'vue'
-import { api, ApiError, type ChatMessage } from '../api'
+import { api, ApiError, assistantOnline, type ChatMessage } from '../api'
 
 const STEPS: Record<string, string> = {
   list_businesses: 'Consultou os estabelecimentos',
@@ -22,6 +22,11 @@ const draft = ref('')
 const thinking = ref(false)
 const error = ref('')
 const list = ref<HTMLElement>()
+
+const UNAVAILABLE = 'O assistente está fora do ar no momento. Tente de novo mais tarde.'
+assistantOnline.then((online) => {
+  if (!online) error.value = UNAVAILABLE
+})
 
 // Na tela, cada chamada de ferramenta vira um passo; o resto são as falas.
 const items = computed(() =>
@@ -61,7 +66,7 @@ async function send(text = draft.value) {
   } catch (e) {
     messages.value.pop()
     draft.value = text
-    error.value = e instanceof ApiError ? e.message : 'O assistente está indisponível no momento'
+    error.value = e instanceof ApiError ? e.message : UNAVAILABLE
   } finally {
     thinking.value = false
     await scroll()
@@ -162,6 +167,7 @@ async function scroll() {
 
         <p
           v-if="error"
+          role="alert"
           class="mx-6 mb-3 rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700"
         >
           {{ error }}

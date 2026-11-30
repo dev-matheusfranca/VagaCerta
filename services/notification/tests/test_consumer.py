@@ -14,6 +14,7 @@ from notification.events import (
     BookingCancelled,
     BookingCreated,
     BookingRef,
+    BookingRescheduled,
     OfferCreated,
     OfferDetails,
 )
@@ -96,6 +97,36 @@ async def test_cancelled_booking_is_notified_and_not_reminded(session, details):
 
     assert await send_due_reminders(session, mailbox, details.starts_at) == 0
     assert mailbox == ["Agendamento confirmado", "Agendamento cancelado"]
+
+
+async def test_rescheduled_booking_is_notified_and_reminded_at_the_new_time(session, details):
+    mailbox = Mailbox()
+    now = details.starts_at - timedelta(days=3)
+    await handle_event(created(details), session, mailbox, now)
+    moved = details.model_copy(update={"starts_at": details.starts_at + timedelta(days=1)})
+
+    await handle_event(
+        BookingRescheduled(event_id=uuid4(), type="booking.rescheduled", data=moved),
+        session,
+        mailbox,
+        now,
+    )
+
+    booking = await session.get(Booking, details.booking_id)
+    assert mailbox == ["Agendamento confirmado", "Agendamento remarcado"]
+    assert booking.remind_at == moved.starts_at - timedelta(hours=24)
+
+
+async def test_walk_in_without_e_mail_gets_no_messages(session, details):
+    mailbox = Mailbox()
+    walk_in = details.model_copy(update={"customer_email": None})
+    now = details.starts_at - timedelta(days=3)
+
+    await handle_event(created(walk_in), session, mailbox, now)
+    await handle_event(cancelled(walk_in), session, mailbox, now)
+
+    assert mailbox == []
+    assert await send_due_reminders(session, mailbox, details.starts_at) == 0
 
 
 async def test_waitlist_offer_is_e_mailed(session, details):

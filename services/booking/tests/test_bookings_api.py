@@ -53,8 +53,10 @@ def token(*roles: str, businesses: tuple[str, ...] = ()) -> dict[str, str]:
 
 
 class FakeCatalog:
+    business = BUSINESS
+
     async def get_business(self, business_id):
-        return BUSINESS if business_id == BUSINESS.id else None
+        return self.business if business_id == BUSINESS.id else None
 
 
 def booking(hour: int, minute: int = 0, **overrides):
@@ -64,6 +66,7 @@ def booking(hour: int, minute: int = 0, **overrides):
         "starts_at": starts_at.isoformat(),
         "customer_name": "Maria Silva",
         "customer_email": "maria@example.com",
+        "customer_phone": "(11) 98765-4321",
         **overrides,
     }
 
@@ -89,8 +92,19 @@ async def client(app):
     ) as client:
         yield client
     async with app.state.sessionmaker() as session:
-        await session.execute(text("TRUNCATE bookings, outbox"))
+        await session.execute(text("TRUNCATE bookings, outbox, time_blocks"))
         await session.commit()
+
+
+@pytest.fixture
+def rules(app):
+    """Troca as regras de agenda do estabelecimento durante um teste."""
+
+    def apply(**fields):
+        app.state.catalog.business = BUSINESS.model_copy(update=fields)
+
+    yield apply
+    app.state.catalog.business = BUSINESS
 
 
 async def test_offers_every_slot_of_an_empty_day(client):
@@ -323,3 +337,208 @@ async def test_attendance_waits_for_the_visit_and_its_owner(app, client):
     )
 
     assert (too_early.status_code, stranger.status_code) == (409, 403)
+
+
+OWNER = token("owner", businesses=(str(BUSINESS.id),))
+
+
+async def test_phone_is_stored_in_e164_and_sent_in_the_event(app, client):
+    masked = await client.post("/bookings", json=booking(9))
+    plain = await client.post("/bookings", json=booking(11, customer_phone="+55 21 3456-7890"))
+
+    assert masked.json()["customer_phone"] == "+5511987654321"
+    assert plain.json()["customer_phone"] == "+552134567890"
+    assert (await outbox(app))[0]["data"]["customer_phone"] == "+5511987654321"
+
+
+@pytest.mark.parametrize("phone", [None, "", "1234", "(00) 98765-4321", "11 8765-43210"])
+async def test_site_booking_requires_a_valid_phone(client, phone):
+    response = await client.post("/bookings", json=booking(9, customer_phone=phone))
+
+    assert response.status_code == 422
+
+
+async def test_minimum_notice_and_booking_window_are_enforced(client, rules):
+    rules(min_advance_minutes=48 * 60)
+    too_soon = await client.post("/bookings", json=booking(9))
+    soon_slots = await free_hours(client)
+    rules(max_advance_days=0)
+    too_far = await client.post("/bookings", json=booking(9))
+
+    assert too_soon.status_code == 422
+    assert "antecedência" in too_soon.json()["detail"]
+    assert soon_slots == []
+    assert too_far.status_code == 422
+
+
+async def test_buffer_between_appointments_is_kept_free(client, rules):
+    rules(buffer_minutes=30)
+    await client.post("/bookings", json=booking(9))
+
+    assert await free_hours(client) == ["10:30", "11:00"]
+    assert (await client.post("/bookings", json=booking(10))).status_code == 409
+
+
+async def test_inactive_business_takes_no_bookings(client, rules):
+    rules(active=False)
+
+    response = await client.post("/bookings", json=booking(9))
+
+    assert response.status_code == 422
+    assert await free_hours(client) == []
+
+
+async def test_customer_cannot_cancel_after_the_deadline(client, rules):
+    created = (await client.post("/bookings", json=booking(9))).json()
+    rules(cancel_deadline_hours=48)
+
+    response = await client.post(f"/bookings/{created['id']}/cancel")
+
+    assert response.status_code == 409
+    assert "48 horas antes" in response.json()["detail"]
+
+
+async def test_owner_cancels_after_the_customer_deadline(client, rules):
+    created = (await client.post("/bookings", json=booking(9))).json()
+    rules(cancel_deadline_hours=48)
+
+    stranger = await client.post(
+        f"/bookings/{created['id']}/cancel-by-owner",
+        headers=token("owner", businesses=(str(uuid4()),)),
+    )
+    owner = await client.post(f"/bookings/{created['id']}/cancel-by-owner", headers=OWNER)
+
+    assert stranger.status_code == 403
+    assert owner.json()["status"] == "cancelled"
+
+
+def block(start: int, end: int, **fields):
+    return {
+        "starts_at": datetime.combine(TOMORROW, time(start), TZ).isoformat(),
+        "ends_at": datetime.combine(TOMORROW, time(end), TZ).isoformat(),
+        "reason": "Almoço",
+        **fields,
+    }
+
+
+async def test_block_leaves_availability_and_prevents_booking(client):
+    created = await client.post(
+        f"/businesses/{BUSINESS.id}/blocks",
+        json=block(10, 11, professional_id=str(PROFESSIONAL.id)),
+        headers=OWNER,
+    )
+
+    site = await client.post("/bookings", json=booking(10))
+    manual = await client.post(
+        f"/businesses/{BUSINESS.id}/bookings", json=booking(10, customer_phone=None), headers=OWNER
+    )
+
+    assert created.status_code == 201
+    assert await free_hours(client) == ["09:00", "11:00"]
+    assert (site.status_code, manual.status_code) == (409, 409)
+
+
+async def test_business_wide_block_is_listed_and_can_be_removed(client):
+    created = (
+        await client.post(f"/businesses/{BUSINESS.id}/blocks", json=block(9, 12), headers=OWNER)
+    ).json()
+    blocked = await free_hours(client)
+    listed = await client.get(
+        f"/businesses/{BUSINESS.id}/blocks", params={"date": str(TOMORROW)}, headers=OWNER
+    )
+
+    removed = await client.delete(
+        f"/businesses/{BUSINESS.id}/blocks/{created['id']}", headers=OWNER
+    )
+
+    assert blocked == []
+    assert [b["reason"] for b in listed.json()] == ["Almoço"]
+    assert removed.status_code == 204
+    assert len(await free_hours(client)) == 5
+
+
+async def test_block_must_end_after_it_starts_and_belong_to_the_owner(client):
+    backwards = await client.post(
+        f"/businesses/{BUSINESS.id}/blocks", json=block(11, 10), headers=OWNER
+    )
+    stranger = await client.post(
+        f"/businesses/{BUSINESS.id}/blocks",
+        json=block(9, 10),
+        headers=token("owner", businesses=(str(uuid4()),)),
+    )
+
+    assert (backwards.status_code, stranger.status_code) == (422, 403)
+
+
+async def test_owner_books_a_walk_in_ignoring_the_notice_rules(app, client, rules):
+    rules(min_advance_minutes=48 * 60)
+    walk_in = {**SCHEDULE, "starts_at": booking(9)["starts_at"], "customer_name": "João"}
+
+    created = await client.post(f"/businesses/{BUSINESS.id}/bookings", json=walk_in, headers=OWNER)
+    after_hours = await client.post(
+        f"/businesses/{BUSINESS.id}/bookings",
+        json={**walk_in, "starts_at": booking(13)["starts_at"]},
+        headers=OWNER,
+    )
+
+    assert created.status_code == 201
+    assert after_hours.status_code == 422
+    assert (await outbox(app))[0]["data"]["customer_email"] is None
+
+
+async def test_manual_booking_requires_the_owner(client):
+    response = await client.post(f"/businesses/{BUSINESS.id}/bookings", json=booking(9))
+
+    assert response.status_code == 403
+
+
+async def test_reschedule_moves_the_booking_and_frees_the_old_time(app, client):
+    created = (await client.post("/bookings", json=booking(9))).json()
+
+    moved = await client.post(
+        f"/bookings/{created['id']}/reschedule",
+        json={"starts_at": booking(11)["starts_at"]},
+        headers=OWNER,
+    )
+
+    assert moved.json()["id"] == created["id"]
+    assert await free_hours(client) == ["09:00", "09:30", "10:00"]
+    rescheduled = (await outbox(app))[-1]
+    assert rescheduled["type"] == "booking.rescheduled"
+    assert rescheduled["data"]["customer_phone"] == "+5511987654321"
+    assert rescheduled["data"]["previous_professional_id"] == str(PROFESSIONAL.id)
+    assert datetime.fromisoformat(rescheduled["data"]["previous_starts_at"]) == datetime.combine(
+        TOMORROW, time(9), TZ
+    )
+
+
+async def test_reschedule_can_overlap_its_own_time_but_not_others(client):
+    first = (await client.post("/bookings", json=booking(9))).json()
+    await client.post("/bookings", json=booking(11))
+
+    shifted = await client.post(
+        f"/bookings/{first['id']}/reschedule",
+        json={"starts_at": booking(9, 30)["starts_at"]},
+        headers=OWNER,
+    )
+    clash = await client.post(
+        f"/bookings/{first['id']}/reschedule",
+        json={"starts_at": booking(10, 30)["starts_at"]},
+        headers=OWNER,
+    )
+
+    assert (shifted.status_code, clash.status_code) == (200, 409)
+
+
+async def test_customers_are_grouped_by_contact(app, client):
+    await client.post("/bookings", json=booking(9, customer_email="MARIA@example.com"))
+    await client.post("/bookings", json=booking(10, customer_email="maria@example.com"))
+    visit = await past_visit(app)
+    await client.post(f"/bookings/{visit.id}/outcome", json={"outcome": "no_show"}, headers=OWNER)
+
+    customers = await client.get(f"/businesses/{BUSINESS.id}/customers", headers=OWNER)
+
+    assert [(c["name"], c["bookings"], c["no_shows"]) for c in customers.json()] == [
+        ("Maria Silva", 2, 0),
+        ("Paciente Antigo", 1, 1),
+    ]

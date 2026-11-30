@@ -27,6 +27,13 @@ export interface Business {
   description: string
   address: string
   timezone: string
+  slug: string
+  phone: string
+  active: boolean
+  min_advance_minutes: number
+  max_advance_days: number
+  cancel_deadline_hours: number
+  buffer_minutes: number
 }
 
 export interface BusinessDetail extends Business {
@@ -42,7 +49,8 @@ export interface Booking {
   starts_at: string
   ends_at: string
   customer_name: string
-  customer_email: string
+  customer_email: string | null
+  customer_phone: string | null
   status: 'confirmed' | 'cancelled' | 'held' | 'released' | 'completed' | 'no_show'
 }
 
@@ -100,6 +108,7 @@ export interface WaitlistEntryIn {
   day: string
   customer_name: string
   customer_email: string
+  customer_phone: string
 }
 
 export interface Offer {
@@ -215,4 +224,141 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ messages }),
     }),
+}
+
+// O assistente só sobe com o perfil `ai`: sem ele o gateway responde 502.
+export const assistantOnline = fetch('/api/assistant/openapi.json').then(
+  (response) => response.ok,
+  () => false,
+)
+
+// Assinatura (serviço Billing)
+
+export type PlanId = 'solo' | 'equipe'
+export type BillingType = 'PIX' | 'BOLETO' | 'CREDIT_CARD' | 'UNDEFINED'
+
+export interface Plan {
+  id: PlanId
+  name: string
+  price_cents: number
+  max_professionals: number
+}
+
+export interface Subscription {
+  business_id: string
+  plan: PlanId
+  status: 'trialing' | 'active' | 'past_due' | 'canceled' | 'expired'
+  trial_ends_at: string
+  next_due_date: string | null
+  payment_url: string | null
+  plans: Plan[]
+}
+
+const subscriptionUrl = (businessId: string) => `/api/billing/businesses/${businessId}/subscription`
+
+export const billingApi = {
+  subscription: async (businessId: string) =>
+    request<Subscription>(subscriptionUrl(businessId), { headers: await authorization() }),
+  checkout: async (businessId: string, plan: PlanId, billing_type: BillingType, cpf_cnpj: string) =>
+    request<Subscription>(`${subscriptionUrl(businessId)}/checkout`, {
+      method: 'POST',
+      body: JSON.stringify({ plan, billing_type, cpf_cnpj }),
+      headers: await authorization(),
+    }),
+  changePlan: async (businessId: string, plan: PlanId) =>
+    request<Subscription>(`${subscriptionUrl(businessId)}/plan`, {
+      method: 'PUT',
+      body: JSON.stringify({ plan }),
+      headers: await authorization(),
+    }),
+  cancel: async (businessId: string) =>
+    request<Subscription>(`${subscriptionUrl(businessId)}/cancel`, {
+      method: 'POST',
+      headers: await authorization(),
+    }),
+}
+
+// Agenda do dono: encaixe, remarcação, bloqueios e clientes.
+
+export interface ManualBooking {
+  professional_id: string
+  service_id: string
+  starts_at: string
+  customer_name: string
+  customer_email: string | null
+  customer_phone: string | null
+}
+
+export interface TimeBlock {
+  id: string
+  professional_id: string | null
+  starts_at: string
+  ends_at: string
+  reason: string
+}
+
+export interface Customer {
+  name: string
+  email: string | null
+  phone: string | null
+  bookings: number
+  no_shows: number
+  last_booking_at: string
+}
+
+async function ownerRequest<T>(url: string, method = 'GET', data?: unknown) {
+  return request<T>(`/api/booking${url}`, {
+    method,
+    body: data === undefined ? undefined : JSON.stringify(data),
+    headers: await authorization(),
+  })
+}
+
+export const agendaApi = {
+  createBooking: (businessId: string, data: ManualBooking) =>
+    ownerRequest<Booking>(`/businesses/${businessId}/bookings`, 'POST', data),
+  reschedule: (id: string, starts_at: string, professional_id: string) =>
+    ownerRequest<Booking>(`/bookings/${id}/reschedule`, 'POST', { starts_at, professional_id }),
+  cancel: (id: string) => ownerRequest<Booking>(`/bookings/${id}/cancel-by-owner`, 'POST'),
+  blocks: (businessId: string, date: string) =>
+    ownerRequest<TimeBlock[]>(`/businesses/${businessId}/blocks?date=${date}`),
+  createBlock: (businessId: string, data: Omit<TimeBlock, 'id'>) =>
+    ownerRequest<TimeBlock>(`/businesses/${businessId}/blocks`, 'POST', data),
+  deleteBlock: (businessId: string, id: string) =>
+    ownerRequest<void>(`/businesses/${businessId}/blocks/${id}`, 'DELETE'),
+  customers: (businessId: string) =>
+    ownerRequest<Customer[]>(`/businesses/${businessId}/customers`),
+}
+
+export type BusinessIn = Pick<Business, 'name' | 'category' | 'description' | 'address' | 'phone'>
+export type ServiceIn = Omit<Service, 'id'>
+export type ProfessionalIn = Omit<Professional, 'id'>
+
+async function send<T>(method: string, url: string, data?: unknown) {
+  return request<T>(`/api/catalog${url}`, {
+    method,
+    body: JSON.stringify(data),
+    headers: await authorization(),
+  })
+}
+
+export const settingsApi = {
+  businessBySlug: (slug: string) =>
+    request<BusinessDetail>(`/api/catalog/businesses/by-slug/${slug}`),
+  myBusiness: () => send<BusinessDetail>('GET', '/me/business'),
+  createMyBusiness: (data: BusinessIn) => send<BusinessDetail>('POST', '/me/business', data),
+  updateBusiness: (id: string, data: Partial<Business>) =>
+    send<Business>('PATCH', `/businesses/${id}`, data),
+  createService: (businessId: string, data: ServiceIn) =>
+    send<Service>('POST', `/businesses/${businessId}/services`, data),
+  updateService: (businessId: string, id: string, data: ServiceIn) =>
+    send<Service>('PUT', `/businesses/${businessId}/services/${id}`, data),
+  deleteService: (businessId: string, id: string) =>
+    send<void>('DELETE', `/businesses/${businessId}/services/${id}`),
+  createProfessional: (businessId: string, data: ProfessionalIn) =>
+    send<Professional>('POST', `/businesses/${businessId}/professionals`, data),
+  updateProfessional: (businessId: string, id: string, data: ProfessionalIn) =>
+    send<Professional>('PUT', `/businesses/${businessId}/professionals/${id}`, data),
+  deleteProfessional: (businessId: string, id: string) =>
+    send<void>('DELETE', `/businesses/${businessId}/professionals/${id}`),
 }

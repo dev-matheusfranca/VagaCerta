@@ -50,6 +50,9 @@ services:
       OTEL_SERVICE_NAME: catalog
       DATABASE_URL: postgresql+asyncpg://vagacerta:vagacerta@catalog-db:5432/catalog
       KEYCLOAK_JWKS_URL: &jwks http://keycloak:8080/auth/realms/vagacerta/protocol/openid-connect/certs
+      KEYCLOAK_TOKEN_URL: http://keycloak:8080/auth/realms/vagacerta/protocol/openid-connect/token
+      KEYCLOAK_ADMIN_URL: http://keycloak:8080/auth/admin/realms/vagacerta
+      CLIENT_SECRET: catalog-dev-secret
     ports: ["8001:8000"]
     healthcheck: *api-healthcheck
     depends_on:
@@ -237,6 +240,47 @@ services:
       kafka: { condition: service_healthy }
       rabbitmq: { condition: service_healthy }
 
+  billing-db:
+    <<: *postgres
+    environment:
+      POSTGRES_USER: vagacerta
+      POSTGRES_PASSWORD: vagacerta
+      POSTGRES_DB: billing
+    ports: ["5440:5432"]
+
+  billing:
+    build: &billing-build
+      context: .
+      dockerfile: services/Dockerfile
+      args: { SERVICE: billing }
+    environment: &billing-env
+      <<: *otel
+      OTEL_SERVICE_NAME: billing
+      DATABASE_URL: postgresql+asyncpg://vagacerta:vagacerta@billing-db:5432/billing
+      CATALOG_URL: http://catalog:8000
+      KEYCLOAK_JWKS_URL: *jwks
+      KEYCLOAK_TOKEN_URL: http://keycloak:8080/auth/realms/vagacerta/protocol/openid-connect/token
+      CLIENT_SECRET: billing-dev-secret
+      # Chave e token do webhook da conta de testes do Asaas; sem a chave, o checkout responde 503.
+      ASAAS_API_KEY: ${ASAAS_API_KEY:-}
+      ASAAS_WEBHOOK_TOKEN: ${ASAAS_WEBHOOK_TOKEN:-}
+    ports: ["8009:8000"]
+    healthcheck: *api-healthcheck
+    depends_on:
+      billing-db: { condition: service_healthy }
+
+  billing-worker:
+    build: *billing-build
+    command: opentelemetry-instrument python -m billing.worker
+    restart: on-failure
+    environment:
+      <<: *billing-env
+      OTEL_SERVICE_NAME: billing-worker
+    depends_on:
+      billing: { condition: service_healthy }
+      catalog: { condition: service_healthy }
+      keycloak: { condition: service_healthy }
+
   keycloak:
     build: keycloak
     command: start-dev --import-realm
@@ -279,6 +323,8 @@ services:
       SMTP_HOST: mailpit
       SMTP_PORT: 1025
       WEB_URL: http://localhost:8080
+      WHATSAPP_TOKEN: ${WHATSAPP_TOKEN:-}
+      WHATSAPP_PHONE_NUMBER_ID: ${WHATSAPP_PHONE_NUMBER_ID:-}
     depends_on:
       notification-db: { condition: service_healthy }
       kafka: { condition: service_healthy }
@@ -425,7 +471,7 @@ services:
       test: ["CMD", "traefik", "healthcheck", "--ping"]
       interval: 3s
       retries: 20
-    depends_on: [web, catalog, booking, waitlist, analytics, audit, webhooks, mcp-server, keycloak]
+    depends_on: [web, catalog, booking, waitlist, analytics, audit, webhooks, billing, mcp-server, keycloak]
 
   k6:
     image: grafana/k6:1.3.0

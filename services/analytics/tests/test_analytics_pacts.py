@@ -17,6 +17,11 @@ SLOT = {
     "price_cents": match.int(4500),
 }
 BOOKING_ID = match.uuid("5d6e7f80-9a1b-4c2d-8e3f-4a5b6c7d8e9f")
+BOOKED_SLOT = {
+    **SLOT,
+    "booking_id": BOOKING_ID,
+    "ends_at": match.regex("2030-01-08T13:30:00+00:00", regex=DATETIME),
+}
 BUSINESS = {
     "business_id": "711fa378-fb4e-429e-bd5e-6a3f856ab875",
     "professional_id": "3a4b5c6d-7e8f-4901-a2b3-c4d5e6f7a8b9",
@@ -49,11 +54,8 @@ def test_reads_booking_events():
     expect(
         "booking",
         {
-            "booking.created": {
-                **SLOT,
-                "booking_id": BOOKING_ID,
-                "ends_at": match.regex("2030-01-08T13:30:00+00:00", regex=DATETIME),
-            },
+            "booking.created": BOOKED_SLOT,
+            "booking.rescheduled": BOOKED_SLOT,
             "booking.cancelled": {"booking_id": BOOKING_ID},
             "booking.completed": {"booking_id": BOOKING_ID},
             "booking.no_show": {"booking_id": BOOKING_ID},

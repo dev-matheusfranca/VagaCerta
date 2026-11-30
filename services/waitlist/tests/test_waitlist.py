@@ -9,7 +9,7 @@ from sqlalchemy import select, text
 from waitlist import saga
 from waitlist.booking_client import Hold
 from waitlist.catalog_client import Business, Professional, Service
-from waitlist.events import BookingCancelled, FreedSlot
+from waitlist.events import FreedSlot, SlotFreed
 from waitlist.main import create_app
 from waitlist.models import Entry, Offer, OutboxEvent
 
@@ -98,12 +98,13 @@ async def join(client, email, day=TOMORROW):
             "day": str(day),
             "customer_name": "Cliente Teste",
             "customer_email": email,
+            "customer_phone": "(11) 98765-4321",
         },
     )
 
 
 def cancellation(starts_at=SLOT):
-    return BookingCancelled(
+    return SlotFreed(
         event_id=uuid4(),
         type="booking.cancelled",
         data=FreedSlot(booking_id=uuid4(), professional_id=PROFESSIONAL.id, starts_at=starts_at),
@@ -150,6 +151,29 @@ async def test_freed_slot_is_held_and_offered_to_the_first_in_line(client, sessi
     assert await offers_by_email(session) == {"ana@example.com": "pending"}
     assert [e.payload["data"]["customer_email"] for e in events] == ["ana@example.com"]
     assert events[0].payload["data"]["professional_name"] == "Dra. Fernanda Lima"
+    assert events[0].payload["data"]["customer_phone"] == "+5511987654321"
+
+
+async def test_rescheduling_offers_the_previous_time(client, session, booking):
+    await join(client, "ana@example.com")
+    rescheduled = SlotFreed.model_validate(
+        {
+            "event_id": str(uuid4()),
+            "type": "booking.rescheduled",
+            "data": {
+                "booking_id": str(uuid4()),
+                "professional_id": str(uuid4()),
+                "starts_at": (SLOT + timedelta(days=1)).isoformat(),
+                "previous_professional_id": str(PROFESSIONAL.id),
+                "previous_starts_at": SLOT.isoformat(),
+            },
+        }
+    )
+
+    await saga.handle_cancellation(rescheduled, session, booking, minutes=15)
+
+    offer = await session.scalar(select(Offer))
+    assert offer.starts_at == SLOT
 
 
 async def test_redelivered_cancellation_creates_a_single_offer(client, session, booking):

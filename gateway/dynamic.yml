@@ -32,6 +32,15 @@ http:
       rule: PathPrefix(`/api/audit`)
       service: audit
       middlewares: [strip-api, security-headers]
+    billing:
+      rule: PathPrefix(`/api/billing`)
+      service: billing
+      middlewares: [strip-api, security-headers]
+    # O Asaas avisa pagamentos em /api/billing/asaas/webhook.
+    billing-writes:
+      rule: PathPrefix(`/api/billing`) && Method(`POST`)
+      service: billing
+      middlewares: [write-rate-limit, strip-api, security-headers]
     assistant:
       rule: PathPrefix(`/api/assistant`)
       service: assistant
@@ -84,6 +93,9 @@ http:
     audit:
       loadBalancer:
         servers: [{ url: http://audit:8000 }]
+    billing:
+      loadBalancer:
+        servers: [{ url: http://billing:8000 }]
     assistant:
       loadBalancer:
         servers: [{ url: http://assistant:8000 }]

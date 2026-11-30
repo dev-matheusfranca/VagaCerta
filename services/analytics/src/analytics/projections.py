@@ -27,13 +27,30 @@ async def bump(
     )
 
 
+async def tally(session: AsyncSession, booking: Booking, sign: int) -> None:
+    day = {"business_id": booking.business_id, "day": booking.day}
+    await bump(
+        session,
+        DailyStats,
+        day,
+        bookings=sign,
+        revenue_cents=sign * booking.price_cents,
+        booked_minutes=sign * booking.minutes,
+    )
+    hour = {"business_id": booking.business_id, "weekday": booking.weekday, "hour": booking.hour}
+    await bump(session, HourlyStats, hour, bookings=sign)
+
+
 async def apply(event: Event, session: AsyncSession) -> None:
     if await session.get(ProcessedEvent, event.event_id):
         return
     session.add(ProcessedEvent(id=event.event_id))
     if isinstance(event, BookingCreated):
         slot, local = event.data, event.data.local_start
-        session.add(
+        # Remarcação: o agendamento sai do dia e da hora antigos antes de entrar nos novos.
+        if previous := await session.get(Booking, slot.booking_id):
+            await tally(session, previous, -1)
+        projected = await session.merge(
             Booking(
                 id=slot.booking_id,
                 business_id=slot.business_id,
@@ -44,17 +61,7 @@ async def apply(event: Event, session: AsyncSession) -> None:
                 hour=local.hour,
             )
         )
-        day = {"business_id": slot.business_id, "day": slot.day}
-        await bump(
-            session,
-            DailyStats,
-            day,
-            bookings=1,
-            revenue_cents=slot.price_cents,
-            booked_minutes=slot.minutes,
-        )
-        hour = {"business_id": slot.business_id, "weekday": local.weekday(), "hour": local.hour}
-        await bump(session, HourlyStats, hour, bookings=1)
+        await tally(session, projected, 1)
     elif isinstance(event, BookingCancelled):
         if booking := await session.get(Booking, event.data.booking_id):
             day = {"business_id": booking.business_id, "day": booking.day}

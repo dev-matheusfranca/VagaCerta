@@ -12,6 +12,7 @@
             "business_name": "Barbearia Navalha de Ouro",
             "customer_email": "ana@example.com",
             "customer_name": "Ana Souza",
+            "customer_phone": "+5511987654321",
             "ends_at": "2030-01-08T13:30:00+00:00",
             "expires_at": "2030-01-07T13:15:00+00:00",
             "offer_id": "6e7f8091-a2b3-4c4d-9e5f-60718293a4b5",
@@ -64,6 +65,14 @@
             ]
           },
           "$.data.customer_name": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.data.customer_phone": {
             "combine": "AND",
             "matchers": [
               {

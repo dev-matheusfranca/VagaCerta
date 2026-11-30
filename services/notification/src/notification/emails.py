@@ -5,11 +5,11 @@ from importlib.resources import files
 from string import Template
 from zoneinfo import ZoneInfo
 
-from notification.config import WEB_URL
+from notification.config import MAIL_FROM, WEB_URL
 from notification.events import BookingDetails, OfferDetails
 
 HTML = Template(files("notification").joinpath("email.html").read_text("utf-8"))
-SENDER = formataddr(("VagaCerta", "agendamentos@vagacerta.dev"))
+SENDER = formataddr(("VagaCerta", MAIL_FROM))
 WEEKDAYS = ("segunda", "terça", "quarta", "quinta", "sexta", "sábado", "domingo")
 MONTHS = (
     "janeiro", "fevereiro", "março", "abril", "maio", "junho",
@@ -38,6 +38,17 @@ def reminder(booking: BookingDetails) -> EmailMessage:
         intro="Passando para lembrar do seu horário. Se não puder ir, cancele pelo botão abaixo "
         "para liberar a vaga para outra pessoa.",
         accent="#b45309",
+    )
+
+
+def rescheduled(booking: BookingDetails) -> EmailMessage:
+    return _email(
+        booking,
+        subject=f"Agendamento remarcado: {booking.service_name} · {booking.business_name}",
+        label="Agendamento remarcado",
+        title=f"Seu horário mudou, {_first_name(booking)}",
+        intro="O estabelecimento remarcou seu atendimento. Confira o novo horário abaixo.",
+        accent="#168373",
     )
 
 
@@ -99,7 +110,8 @@ def _email(
 
     message = EmailMessage()
     message["From"] = SENDER
-    message["To"] = formataddr((booking.customer_name, booking.customer_email))
+    # O consumidor só monta e-mail para quem tem endereço.
+    message["To"] = formataddr((booking.customer_name, booking.customer_email or ""))
     message["Subject"] = subject
     message.set_content(
         "\n".join([title, "", intro, "", *(f"{k}: {v}" for k, v in details.items()), "", link, ""])

@@ -2,11 +2,11 @@
 import { ArrowLeft, CalendarX2, Check, Clock, LoaderCircle, MapPin } from 'lucide-vue-next'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
-import { api, ApiError, type BusinessDetail } from '../api'
+import { api, ApiError, settingsApi, type BusinessDetail } from '../api'
 import WaitlistCard from '../components/WaitlistCard.vue'
-import { category, initials, longDate, price, time } from '../format'
+import { category, initials, longDate, maskPhone, price, time } from '../format'
 
-const props = defineProps<{ id: string }>()
+const props = defineProps<{ id?: string; slug?: string }>()
 const router = useRouter()
 
 const business = ref<BusinessDetail>()
@@ -18,6 +18,7 @@ const slots = ref<string[]>()
 const slot = ref('')
 const customerName = ref('')
 const customerEmail = ref('')
+const customerPhone = ref('')
 const submitting = ref(false)
 const error = ref('')
 
@@ -42,13 +43,14 @@ const days = computed(() => {
       weekday: label({ weekday: 'short' }),
       day: date.getUTCDate(),
       month: label({ month: 'short' }),
+      name: label({ weekday: 'long', day: 'numeric', month: 'long' }),
       open: workdays.has((date.getUTCDay() + 6) % 7),
     }
   })
 })
 
 const selection = computed(() => ({
-  business_id: props.id,
+  business_id: business.value?.id ?? '',
   professional_id: professionalId.value,
   service_id: serviceId.value,
   date: day.value,
@@ -74,7 +76,9 @@ watch(selection, loadSlots)
 
 onMounted(async () => {
   try {
-    business.value = await api.business(props.id)
+    business.value = await (props.slug
+      ? settingsApi.businessBySlug(props.slug)
+      : api.business(props.id!))
   } catch {
     notFound.value = true
     return
@@ -88,12 +92,13 @@ async function submit() {
   error.value = ''
   try {
     const booking = await api.createBooking({
-      business_id: props.id,
+      business_id: business.value!.id,
       professional_id: professionalId.value,
       service_id: serviceId.value,
       starts_at: slot.value,
       customer_name: customerName.value,
       customer_email: customerEmail.value,
+      customer_phone: customerPhone.value,
     })
     await router.push({ name: 'booking', params: { id: booking.id } })
   } catch (e) {
@@ -119,7 +124,7 @@ async function submit() {
       />
       <div class="relative mx-auto max-w-6xl px-4 pt-6 pb-24 sm:px-6">
         <RouterLink
-          :to="{ name: 'home', hash: '#estabelecimentos' }"
+          :to="{ name: 'businesses' }"
           class="inline-flex items-center gap-1.5 text-sm font-semibold text-brand-200 transition hover:text-white"
         >
           <ArrowLeft class="size-4" /> Estabelecimentos
@@ -160,6 +165,7 @@ async function submit() {
               v-for="s in business.services"
               :key="s.id"
               type="button"
+              :aria-pressed="s.id === serviceId"
               :class="
                 s.id === serviceId
                   ? 'border-brand-500 bg-brand-50 ring-4 ring-brand-500/15'
@@ -195,6 +201,7 @@ async function submit() {
               v-for="p in business.professionals"
               :key="p.id"
               type="button"
+              :aria-pressed="p.id === professionalId"
               :class="
                 p.id === professionalId
                   ? 'border-brand-500 bg-brand-50 ring-4 ring-brand-500/15'
@@ -231,6 +238,8 @@ async function submit() {
               :key="d.iso"
               type="button"
               :disabled="!d.open"
+              :aria-label="d.name"
+              :aria-pressed="d.iso === day"
               :class="
                 d.iso === day
                   ? 'bg-brand-700 text-white shadow-lg shadow-brand-700/30'
@@ -255,7 +264,7 @@ async function submit() {
               </p>
               <WaitlistCard
                 :key="`${professionalId}-${serviceId}-${day}`"
-                :business-id="id"
+                :business-id="business.id"
                 :professional-id="professionalId"
                 :service-id="serviceId"
                 :day="day"
@@ -266,6 +275,7 @@ async function submit() {
                 v-for="s in slots"
                 :key="s"
                 type="button"
+                :aria-pressed="s === slot"
                 :class="
                   s === slot
                     ? 'bg-amber-400 text-brand-950 shadow-md shadow-amber-500/30'
@@ -336,6 +346,20 @@ async function submit() {
               autocomplete="email"
               placeholder="voce@email.com"
               class="mt-1.5 w-full rounded-xl border border-ink/10 bg-canvas px-4 py-2.5 font-normal outline-none transition focus:border-brand-500 focus:bg-white focus:ring-4 focus:ring-brand-500/15"
+            />
+          </label>
+          <label class="mt-3 block text-sm font-semibold">
+            Celular (WhatsApp)
+            <input
+              :value="customerPhone"
+              type="tel"
+              required
+              pattern="\(\d{2}\) \d{4,5}-\d{4}"
+              title="DDD e número, como (11) 98765-4321"
+              autocomplete="tel-national"
+              placeholder="(11) 98765-4321"
+              class="mt-1.5 w-full rounded-xl border border-ink/10 bg-canvas px-4 py-2.5 font-normal outline-none transition focus:border-brand-500 focus:bg-white focus:ring-4 focus:ring-brand-500/15"
+              @input="customerPhone = maskPhone(($event.target as HTMLInputElement).value)"
             />
           </label>
 

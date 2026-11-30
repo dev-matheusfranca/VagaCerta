@@ -90,7 +90,7 @@ async def test_the_secret_is_shown_once_and_internal_urls_are_refused(client):
 
 async def test_each_interested_subscription_gets_one_delivery(client, session):
     await subscribe(client, ("booking.created",))
-    await subscribe(client, ("booking.cancelled",))
+    await subscribe(client, ("booking.rescheduled", "booking.cancelled"))
     created = event("booking.created")
 
     first = await deliveries.fan_out(session, created)

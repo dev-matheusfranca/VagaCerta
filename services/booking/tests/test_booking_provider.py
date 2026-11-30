@@ -33,6 +33,8 @@ def schedule(parameters: dict) -> Business:
         name="Barbearia Navalha de Ouro",
         address="Av. Brasil, 1200",
         timezone="America/Sao_Paulo",
+        # Os contratos usam datas fixas, anos à frente.
+        max_advance_days=365 * 10,
         professionals=[
             Professional(
                 id=parameters["professional_id"],
@@ -123,17 +125,22 @@ def test_booking_honours_its_consumer_contracts(database_url, catalog, provider_
         "service_id": uuid4(),
         "booking_id": uuid4(),
     }
-    sample = booking({**ids, "starts_at": "2030-01-08T13:00:00+00:00"}, status="confirmed")
+    sample = booking(
+        {**ids, "starts_at": "2030-01-08T13:00:00+00:00"},
+        status="confirmed",
+        customer_phone="+5511987654321",
+    )
     business = schedule(ids)
+    details = (business, business.professionals[0], business.services[0])
+    previous = (ids["professional_id"], sample.starts_at - timedelta(days=1))
     (
         Verifier("booking", host="127.0.0.1")
         .add_transport(url=provider_url)
         .message_handler(
             {
-                "a booking.created event": message(
-                    events.booking_created(
-                        sample, business, business.professionals[0], business.services[0]
-                    )
+                "a booking.created event": message(events.booking_created(sample, *details)),
+                "a booking.rescheduled event": message(
+                    events.booking_rescheduled(sample, *details, *previous)
                 ),
                 "a booking.cancelled event": message(events.booking_cancelled(sample)),
                 "a booking.completed event": outcome(sample, "completed"),

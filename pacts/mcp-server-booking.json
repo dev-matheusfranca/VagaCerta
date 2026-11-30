@@ -97,6 +97,7 @@
             "business_id": "6384a99a-146a-4b11-8e9b-db99b79e8fd2",
             "customer_email": "ana@example.com",
             "customer_name": "Ana Souza",
+            "customer_phone": "(11) 98765-4321",
             "professional_id": "8f4c2a1e-5b6d-4e7f-9a0b-1c2d3e4f5a6b",
             "service_id": "2b3c4d5e-6f70-4812-93a4-b5c6d7e8f901",
             "starts_at": "2030-01-08T10:00:00-03:00"

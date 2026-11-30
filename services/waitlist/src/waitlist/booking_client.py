@@ -60,6 +60,7 @@ class BookingClient:
                 "starts_at": starts_at.isoformat(),
                 "customer_name": entry.customer_name,
                 "customer_email": entry.customer_email,
+                "customer_phone": entry.customer_phone,
                 "hold_minutes": minutes,
             },
         )

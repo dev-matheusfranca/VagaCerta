@@ -3,18 +3,36 @@
   "displayName": "VagaCerta",
   "enabled": true,
   "sslRequired": "none",
-  "registrationAllowed": false,
+  "registrationAllowed": true,
+  "verifyEmail": true,
+  "resetPasswordAllowed": true,
+  "loginWithEmailAllowed": true,
   "loginTheme": "vagacerta",
+  "emailTheme": "vagacerta",
   "internationalizationEnabled": true,
   "supportedLocales": ["pt-BR"],
   "defaultLocale": "pt-BR",
+  "smtpServer": {
+    "host": "mailpit",
+    "port": "1025",
+    "from": "nao-responda@vagacerta.dev",
+    "fromDisplayName": "VagaCerta"
+  },
   "roles": {
     "realm": [
       { "name": "owner", "description": "Dono ou equipe de um estabelecimento" },
       { "name": "admin", "description": "Administra o catálogo da plataforma" },
-      { "name": "booking-holds", "description": "Serviços que reservam e confirmam horários" }
+      { "name": "booking-holds", "description": "Serviços que reservam e confirmam horários" },
+      { "name": "billing", "description": "Serviço que ativa e desativa estabelecimentos pela assinatura" },
+      {
+        "name": "default-roles-vagacerta",
+        "description": "Papéis de quem se cadastra pelo site",
+        "composite": true,
+        "composites": { "realm": ["owner"] }
+      }
     ]
   },
+  "defaultRole": { "name": "default-roles-vagacerta" },
   "groups": [
     { "name": "6384a99a-146a-4b11-8e9b-db99b79e8fd2", "attributes": { "estabelecimento": ["Barbearia Navalha de Ouro"] } },
     { "name": "82e6f4b6-a076-4690-85f3-ca4b4bc17c49", "attributes": { "estabelecimento": ["Studio Bella Unhas"] } },
@@ -25,6 +43,8 @@
     {
       "clientId": "vagacerta-web",
       "name": "VagaCerta Web",
+      "rootUrl": "http://localhost:8080",
+      "baseUrl": "/painel",
       "publicClient": true,
       "standardFlowEnabled": true,
       "directAccessGrantsEnabled": true,
@@ -80,6 +100,37 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "billing-service",
+      "name": "Billing service",
+      "publicClient": false,
+      "secret": "billing-dev-secret",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "protocolMappers": [
+        {
+          "name": "vagacerta-api audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.custom.audience": "vagacerta-api",
+            "access.token.claim": "true",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
+      "clientId": "catalog-service",
+      "name": "Catalog service",
+      "description": "Cria o grupo de cada estabelecimento novo e inclui o dono nele",
+      "publicClient": false,
+      "secret": "catalog-dev-secret",
+      "serviceAccountsEnabled": true,
+      "standardFlowEnabled": false,
+      "directAccessGrantsEnabled": false
     }
   ],
   "users": [
@@ -88,6 +139,18 @@
       "enabled": true,
       "serviceAccountClientId": "waitlist-service",
       "realmRoles": ["booking-holds"]
+    },
+    {
+      "username": "service-account-billing-service",
+      "enabled": true,
+      "serviceAccountClientId": "billing-service",
+      "realmRoles": ["billing"]
+    },
+    {
+      "username": "service-account-catalog-service",
+      "enabled": true,
+      "serviceAccountClientId": "catalog-service",
+      "clientRoles": { "realm-management": ["manage-users"] }
     },
     {
       "username": "barbearia",

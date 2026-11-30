@@ -18,6 +18,15 @@ class Business(Base):
     description: Mapped[str] = mapped_column(String(500))
     address: Mapped[str] = mapped_column(String(200))
     timezone: Mapped[str] = mapped_column(String(64))
+    slug: Mapped[str] = mapped_column(String(60), unique=True)
+    phone: Mapped[str] = mapped_column(String(20), default="")
+    active: Mapped[bool] = mapped_column(default=True)
+    min_advance_minutes: Mapped[int] = mapped_column(default=60)
+    max_advance_days: Mapped[int] = mapped_column(default=60)
+    cancel_deadline_hours: Mapped[int] = mapped_column(default=2)
+    buffer_minutes: Mapped[int] = mapped_column(default=0)
+    # sub do dono no Keycloak; nulo nos estabelecimentos criados pelo admin.
+    owner_id: Mapped[str | None] = mapped_column(String(64), unique=True)
     professionals: Mapped[list["Professional"]] = relationship(order_by="Professional.name")
     services: Mapped[list["Service"]] = relationship(order_by="Service.name")
 
@@ -32,7 +41,9 @@ class Professional(Base):
     name: Mapped[str] = mapped_column(String(120))
     specialty: Mapped[str] = mapped_column(String(80))
     working_hours: Mapped[list["WorkingHours"]] = relationship(
-        lazy="selectin", order_by="[WorkingHours.weekday, WorkingHours.start]"
+        lazy="selectin",
+        order_by="[WorkingHours.weekday, WorkingHours.start]",
+        cascade="all, delete-orphan",
     )
 
 

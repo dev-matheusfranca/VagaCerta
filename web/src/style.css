@@ -26,3 +26,9 @@
 body {
   @apply bg-canvas text-ink antialiased;
 }
+
+@layer base {
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-brand-500;
+  }
+}

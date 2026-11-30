@@ -38,7 +38,7 @@ class BookingRef(BaseModel):
 
 class BookingCreated(BaseModel):
     event_id: UUID
-    type: Literal["booking.created"]
+    type: Literal["booking.created", "booking.rescheduled"]
     data: BookedSlot
 
 

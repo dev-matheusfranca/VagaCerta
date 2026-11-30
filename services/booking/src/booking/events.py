@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from opentelemetry import propagate
 
@@ -27,24 +27,47 @@ def _event(booking: Booking, type: str, data: dict[str, Any]) -> OutboxEvent:
     )
 
 
+def _details(
+    booking: Booking, business: Business, professional: Professional, service: Service
+) -> dict[str, Any]:
+    return {
+        "business_id": str(booking.business_id),
+        "starts_at": booking.starts_at.isoformat(),
+        "ends_at": booking.ends_at.isoformat(),
+        "customer_name": booking.customer_name,
+        "customer_email": booking.customer_email,
+        "customer_phone": booking.customer_phone,
+        "business_name": business.name,
+        "business_address": business.address,
+        "timezone": business.timezone,
+        "professional_name": professional.name,
+        "service_name": service.name,
+        "price_cents": service.price_cents,
+    }
+
+
 def booking_created(
     booking: Booking, business: Business, professional: Professional, service: Service
 ) -> OutboxEvent:
+    return _event(booking, "booking.created", _details(booking, business, professional, service))
+
+
+def booking_rescheduled(
+    booking: Booking,
+    business: Business,
+    professional: Professional,
+    service: Service,
+    previous_professional_id: UUID,
+    previous_starts_at: datetime,
+) -> OutboxEvent:
+    """Mesmos dados de `booking.created`, mais o horário liberado (para a lista de espera)."""
     return _event(
         booking,
-        "booking.created",
+        "booking.rescheduled",
         {
-            "business_id": str(booking.business_id),
-            "starts_at": booking.starts_at.isoformat(),
-            "ends_at": booking.ends_at.isoformat(),
-            "customer_name": booking.customer_name,
-            "customer_email": booking.customer_email,
-            "business_name": business.name,
-            "business_address": business.address,
-            "timezone": business.timezone,
-            "professional_name": professional.name,
-            "service_name": service.name,
-            "price_cents": service.price_cents,
+            **_details(booking, business, professional, service),
+            "previous_professional_id": str(previous_professional_id),
+            "previous_starts_at": previous_starts_at.isoformat(),
         },
     )
 
@@ -58,6 +81,7 @@ def booking_cancelled(booking: Booking) -> OutboxEvent:
             "professional_id": str(booking.professional_id),
             "starts_at": booking.starts_at.isoformat(),
             "ends_at": booking.ends_at.isoformat(),
+            "customer_phone": booking.customer_phone,
         },
     )
 

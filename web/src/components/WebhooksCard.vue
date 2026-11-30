@@ -8,6 +8,7 @@ const props = defineProps<{ businessId: string; timezone: string }>()
 
 const EVENTS: Record<string, string> = {
   'booking.created': 'Agendamento',
+  'booking.rescheduled': 'Remarcação',
   'booking.cancelled': 'Cancelamento',
   'booking.completed': 'Comparecimento',
   'booking.no_show': 'Falta',

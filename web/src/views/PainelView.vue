@@ -3,22 +3,39 @@ import {
   Ban,
   BellRing,
   CalendarCheck,
+  CalendarClock,
+  CalendarOff,
+  CalendarPlus,
   ChevronLeft,
   ChevronRight,
   LoaderCircle,
   LogOut,
+  Settings,
+  Trash2,
   UserCheck,
   UserX,
   Wallet,
 } from 'lucide-vue-next'
 import { computed, onMounted, ref, watch } from 'vue'
-import { api, ApiError, type Booking, type BusinessDetail } from '../api'
+import {
+  agendaApi,
+  api,
+  ApiError,
+  type Booking,
+  type BusinessDetail,
+  type TimeBlock,
+} from '../api'
 import { keycloak } from '../auth'
+import BlockDialog from '../components/BlockDialog.vue'
 import BookingTrail from '../components/BookingTrail.vue'
+import BusinessForm from '../components/BusinessForm.vue'
+import CustomersCard from '../components/CustomersCard.vue'
+import NewBookingDialog from '../components/NewBookingDialog.vue'
 import PastStats from '../components/PastStats.vue'
+import SubscriptionCard from '../components/SubscriptionCard.vue'
 import UpcomingStats from '../components/UpcomingStats.vue'
 import WebhooksCard from '../components/WebhooksCard.vue'
-import { category, currency, initials, longDate, time } from '../format'
+import { category, currency, initials, longDate, maskPhone, time } from '../format'
 
 const business = ref<BusinessDetail>()
 const bookings = ref<Booking[]>()
@@ -27,6 +44,9 @@ const notLinked = ref(false)
 const cancelling = ref('')
 const recording = ref('')
 const trailOf = ref<Booking>()
+const blocks = ref<TimeBlock[]>([])
+const dialog = ref<'booking' | 'block'>()
+const rescheduling = ref<Booking>()
 const error = ref('')
 const now = Date.now()
 
@@ -36,11 +56,14 @@ function logout() {
   keycloak.logout({ redirectUri: `${location.origin}/` })
 }
 
+// Bloqueios e agendamentos ficam em listas separadas; o order do flex os põe na ordem do dia.
+const minutes = (iso: string) => new Date(iso).getHours() * 60 + new Date(iso).getMinutes()
 const services = computed(() => new Map(business.value?.services.map((s) => [s.id, s])))
 const columns = computed(() =>
   business.value?.professionals.map((professional) => ({
     professional,
     bookings: bookings.value?.filter((b) => b.professional_id === professional.id) ?? [],
+    blocks: blocks.value.filter((b) => [null, professional.id].includes(b.professional_id)),
   })),
 )
 // Atendimentos já feitos continuam na agenda do dia, com o comparecimento registrado.
@@ -67,8 +90,25 @@ const stats = computed(() => [
 async function loadAgenda() {
   const requested = day.value
   bookings.value = undefined
-  const agenda = await api.agenda(business.value!.id, requested)
-  if (requested === day.value) bookings.value = agenda
+  const [agenda, dayBlocks] = await Promise.all([
+    api.agenda(business.value!.id, requested),
+    agendaApi.blocks(business.value!.id, requested),
+  ])
+  if (requested === day.value) {
+    bookings.value = agenda
+    blocks.value = dayBlocks
+  }
+}
+
+async function saved() {
+  dialog.value = rescheduling.value = undefined
+  await loadAgenda()
+}
+
+async function unblock(block: TimeBlock) {
+  if (!confirm('Remover este bloqueio? O horário volta a ficar disponível.')) return
+  await agendaApi.deleteBlock(business.value!.id, block.id)
+  await loadAgenda()
 }
 
 function shiftDay(days: number) {
@@ -81,16 +121,18 @@ watch(day, loadAgenda)
 
 onMounted(async () => {
   if (!keycloak.authenticated) return keycloak.login({ redirectUri: location.href })
+  await load()
+})
+
+async function load() {
   const [businessId] = keycloak.tokenParsed?.businesses ?? []
-  if (!businessId) {
-    notLinked.value = true
-    return
-  }
+  notLinked.value = !businessId
+  if (!businessId) return
   business.value = await api.business(businessId)
   day.value = new Intl.DateTimeFormat('en-CA', { timeZone: business.value.timezone }).format(
     new Date(),
   )
-})
+}
 
 async function record(booking: Booking, outcome: 'completed' | 'no_show') {
   recording.value = booking.id
@@ -111,7 +153,7 @@ async function cancel(booking: Booking) {
   cancelling.value = booking.id
   error.value = ''
   try {
-    await api.cancelBooking(booking.id)
+    await agendaApi.cancel(booking.id)
     await loadAgenda()
   } catch (e) {
     error.value = e instanceof ApiError ? e.message : 'Não foi possível cancelar'
@@ -122,8 +164,8 @@ async function cancel(booking: Booking) {
 </script>
 
 <template>
-  <div v-if="notLinked" class="mx-auto max-w-xl px-4 py-24 text-center sm:px-6">
-    <p class="text-lg font-semibold">Seu usuário não está vinculado a nenhum estabelecimento.</p>
+  <div v-if="notLinked" class="mx-auto max-w-3xl px-4 py-16 sm:px-6">
+    <BusinessForm @saved="load" />
     <button class="mt-6 font-bold text-brand-700" @click="logout">Sair</button>
   </div>
 
@@ -149,6 +191,12 @@ async function cancel(booking: Booking) {
         </div>
         <div class="flex items-center gap-3">
           <span class="text-sm text-brand-100/70">Olá, {{ ownerName }}</span>
+          <RouterLink
+            :to="{ name: 'settings' }"
+            class="inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-sm font-semibold transition hover:bg-white/20"
+          >
+            <Settings class="size-4" /> Configurações
+          </RouterLink>
           <button
             class="inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-sm font-semibold transition hover:bg-white/20"
             @click="logout"
@@ -160,6 +208,7 @@ async function cancel(booking: Booking) {
     </section>
 
     <div class="relative mx-auto -mt-14 max-w-6xl space-y-6 px-4 pb-16 sm:px-6">
+      <SubscriptionCard :business-id="business.id" />
       <div
         class="flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-white p-4 shadow-sm ring-1 ring-ink/5 sm:px-6"
       >
@@ -190,6 +239,20 @@ async function cancel(booking: Booking) {
         <p v-if="day" class="font-bold first-letter:uppercase">
           {{ longDate(`${day}T12:00:00Z`, 'UTC') }}
         </p>
+        <div class="flex flex-wrap gap-2">
+          <button
+            class="inline-flex items-center gap-2 rounded-full bg-brand-700 px-4 py-2 text-sm font-bold text-white transition hover:bg-brand-800"
+            @click="dialog = 'booking'"
+          >
+            <CalendarPlus class="size-4" /> Novo agendamento
+          </button>
+          <button
+            class="inline-flex items-center gap-2 rounded-full bg-canvas px-4 py-2 text-sm font-bold transition hover:bg-brand-50"
+            @click="dialog = 'block'"
+          >
+            <CalendarOff class="size-4" /> Bloquear horário
+          </button>
+        </div>
       </div>
 
       <div class="grid gap-4 sm:grid-cols-3">
@@ -237,15 +300,38 @@ async function cancel(booking: Booking) {
             <div v-for="i in 3" :key="i" class="h-16 animate-pulse rounded-2xl bg-canvas" />
           </div>
           <p
-            v-else-if="!column.bookings.length"
+            v-else-if="!column.bookings.length && !column.blocks.length"
             class="mt-5 rounded-2xl bg-canvas p-4 text-center text-sm text-ink/50"
           >
             Agenda livre neste dia.
           </p>
-          <ul v-else class="mt-5 space-y-2">
+          <ul v-else class="mt-5 flex flex-col gap-2">
+            <li
+              v-for="block in column.blocks"
+              :key="block.id"
+              :style="{ order: minutes(block.starts_at) }"
+              class="flex items-center gap-4 rounded-2xl bg-slate-100 p-3 text-ink/60"
+            >
+              <span class="w-24 shrink-0 text-sm font-bold tabular-nums">
+                {{ time(block.starts_at, business.timezone) }}–{{
+                  time(block.ends_at, business.timezone)
+                }}
+              </span>
+              <p class="flex min-w-0 flex-1 items-center gap-2 truncate font-semibold">
+                <CalendarOff class="size-4 shrink-0" /> {{ block.reason || 'Bloqueado' }}
+              </p>
+              <button
+                class="grid size-9 shrink-0 place-items-center rounded-xl text-ink/40 transition hover:bg-rose-50 hover:text-rose-600"
+                :aria-label="`Remover o bloqueio ${block.reason}`"
+                @click="unblock(block)"
+              >
+                <Trash2 class="size-4" />
+              </button>
+            </li>
             <li
               v-for="booking in column.bookings"
               :key="booking.id"
+              :style="{ order: minutes(booking.starts_at) }"
               :class="booking.status === 'held' ? 'bg-amber-50 ring-amber-200/70' : 'bg-canvas ring-transparent'"
               class="flex items-center gap-4 rounded-2xl p-3 ring-1"
             >
@@ -263,7 +349,15 @@ async function cancel(booking: Booking) {
                   {{ booking.customer_name }}
                 </button>
                 <p class="truncate text-xs text-ink/50">
-                  {{ services.get(booking.service_id)?.name }} · {{ booking.customer_email }}
+                  {{
+                    [
+                      services.get(booking.service_id)?.name,
+                      booking.customer_phone && maskPhone(booking.customer_phone),
+                      booking.customer_email,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')
+                  }}
                 </p>
               </div>
               <span
@@ -305,16 +399,25 @@ async function cancel(booking: Booking) {
                   </button>
                 </template>
               </div>
-              <button
-                v-else
-                :disabled="cancelling === booking.id"
-                class="grid size-9 shrink-0 place-items-center rounded-xl text-ink/40 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
-                :aria-label="`Cancelar o horário de ${booking.customer_name}`"
-                @click="cancel(booking)"
-              >
-                <LoaderCircle v-if="cancelling === booking.id" class="size-4 animate-spin" />
-                <Ban v-else class="size-4" />
-              </button>
+              <div v-else class="flex shrink-0 gap-1">
+                <button
+                  class="grid size-9 place-items-center rounded-xl text-ink/40 transition hover:bg-brand-50 hover:text-brand-700"
+                  :aria-label="`Remarcar o horário de ${booking.customer_name}`"
+                  title="Remarcar"
+                  @click="rescheduling = booking"
+                >
+                  <CalendarClock class="size-4" />
+                </button>
+                <button
+                  :disabled="cancelling === booking.id"
+                  class="grid size-9 place-items-center rounded-xl text-ink/40 transition hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50"
+                  :aria-label="`Cancelar o horário de ${booking.customer_name}`"
+                  @click="cancel(booking)"
+                >
+                  <LoaderCircle v-if="cancelling === booking.id" class="size-4 animate-spin" />
+                  <Ban v-else class="size-4" />
+                </button>
+              </div>
             </li>
           </ul>
         </section>
@@ -322,7 +425,23 @@ async function cancel(booking: Booking) {
 
       <UpcomingStats :business-id="business.id" :timezone="business.timezone" />
       <PastStats :business-id="business.id" :timezone="business.timezone" />
+      <CustomersCard :business-id="business.id" :timezone="business.timezone" />
       <WebhooksCard :business-id="business.id" :timezone="business.timezone" />
+      <NewBookingDialog
+        v-if="dialog === 'booking' || rescheduling"
+        :business="business"
+        :day="day"
+        :booking="rescheduling"
+        @close="dialog = rescheduling = undefined"
+        @saved="saved"
+      />
+      <BlockDialog
+        v-if="dialog === 'block'"
+        :business="business"
+        :day="day"
+        @close="dialog = undefined"
+        @saved="saved"
+      />
       <BookingTrail
         v-if="trailOf"
         :booking="trailOf"

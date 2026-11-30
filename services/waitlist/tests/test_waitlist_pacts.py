@@ -8,7 +8,7 @@ from pact import Pact, match
 
 from waitlist.booking_client import BookingClient
 from waitlist.catalog_client import CatalogClient
-from waitlist.events import BookingCancelled
+from waitlist.events import SlotFreed
 from waitlist.models import Entry
 
 PACTS = Path(__file__).parents[3] / "pacts"
@@ -69,6 +69,7 @@ def hold_request(pact, description: str, state: str):
             "starts_at": instant(SLOT["starts_at"]),
             "customer_name": match.str("Ana Souza"),
             "customer_email": match.str("ana@example.com"),
+            "customer_phone": match.str("+5511987654321"),
             "hold_minutes": match.int(15),
         },
         content_type="application/json",
@@ -82,6 +83,7 @@ async def hold(server):
         service_id=UUID(SLOT["service_id"]),
         customer_name="Ana Souza",
         customer_email="ana@example.com",
+        customer_phone="+5511987654321",
     )
     return await booking_client(server).hold(entry, datetime(2030, 1, 8, 13, tzinfo=UTC), 15)
 
@@ -185,4 +187,21 @@ def test_reads_the_freed_slot_of_a_cancellation(booking_pact):
         "application/json",
     )
 
-    booking_pact.verify(lambda body, _: BookingCancelled.model_validate_json(body), "Async")
+    booking_pact.verify(lambda body, _: SlotFreed.model_validate_json(body), "Async")
+
+
+def test_reads_the_previous_slot_of_a_rescheduling(booking_pact):
+    booking_pact.upon_receiving("a booking.rescheduled event", "Async").with_body(
+        {
+            "event_id": match.uuid("0b1c2d3e-4f50-4617-8293-a4b5c6d7e8f9"),
+            "type": "booking.rescheduled",
+            "data": {
+                "booking_id": match.uuid(SLOT["booking_id"]),
+                "previous_professional_id": match.uuid(SLOT["professional_id"]),
+                "previous_starts_at": instant(SLOT["starts_at"]),
+            },
+        },
+        "application/json",
+    )
+
+    booking_pact.verify(lambda body, _: SlotFreed.model_validate_json(body), "Async")

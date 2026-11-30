@@ -1,0 +1,13 @@
+# Complementa gateway/dynamic.yml em produção: a documentação das APIs (Swagger) não fica pública.
+http:
+  routers:
+    api-docs:
+      rule: PathRegexp(`^/api/[a-z]+/(docs|redoc|openapi\.json)`)
+      priority: 1000
+      service: web
+      middlewares: [deny-all]
+
+  middlewares:
+    deny-all:
+      ipAllowList:
+        sourceRange: ["127.0.0.1/32"]

@@ -29,7 +29,9 @@ def keycloak_verifier(issuer: str, jwks_url: str) -> TokenVerifier:
     return TokenVerifier(issuer, lambda token: jwks.get_signing_key_from_jwt(token).key)
 
 
-def require_role(role: str) -> Callable[..., Claims]:
+def require_role(*roles: str) -> Callable[..., Claims]:
+    """Exige um token válido com pelo menos um dos papéis."""
+
     # Dependência síncrona: o FastAPI a executa numa thread, e a busca das chaves não trava o loop.
     def dependency(
         request: Request,
@@ -39,7 +41,7 @@ def require_role(role: str) -> Callable[..., Claims]:
             claims: Claims = request.app.state.tokens.claims(credentials.credentials)
         except jwt.PyJWTError:
             raise HTTPException(401, "Token inválido ou expirado") from None
-        if role not in claims.get("realm_access", {}).get("roles", []):
+        if not set(roles) & set(claims.get("realm_access", {}).get("roles", [])):
             raise HTTPException(403, "Acesso negado")
         return claims
 

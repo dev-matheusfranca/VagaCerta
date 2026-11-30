@@ -9,6 +9,7 @@ defineEmits<{ close: [] }>()
 
 const LABELS: Record<string, string> = {
   'booking.created': 'Agendado',
+  'booking.rescheduled': 'Remarcado',
   'booking.cancelled': 'Cancelado',
   'booking.completed': 'Compareceu',
   'booking.no_show': 'Faltou',

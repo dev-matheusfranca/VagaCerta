@@ -56,6 +56,7 @@ async def test_a_taken_slot_is_explained_to_the_model():
                 "starts_at": "2030-01-08T10:00:00-03:00",
                 "customer_name": "Ana Souza",
                 "customer_email": "ana@example.com",
+                "customer_phone": "(11) 98765-4321",
             },
         )
 
