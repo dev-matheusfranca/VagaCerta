@@ -362,3 +362,11 @@ export const settingsApi = {
   deleteProfessional: (businessId: string, id: string) =>
     send<void>('DELETE', `/businesses/${businessId}/professionals/${id}`),
 }
+
+export const customerApi = {
+  reschedule: (id: string, starts_at: string) =>
+    request<Booking>(`/api/booking/bookings/${id}/reschedule-by-customer`, {
+      method: 'POST',
+      body: JSON.stringify({ starts_at }),
+    }),
+}
