@@ -335,19 +335,23 @@ async def release_booking(booking_id: UUID, session: Session) -> models.Booking:
     return booking
 
 
+def check_deadline(booking: models.Booking, deadline_hours: int, action: str) -> None:
+    if booking.starts_at <= datetime.now(UTC):
+        raise HTTPException(409, f"Não é possível {action} um atendimento que já começou")
+    if booking.starts_at - datetime.now(UTC) < timedelta(hours=deadline_hours):
+        raise HTTPException(
+            409,
+            f"Pelo site, só é possível {action} até {deadline_hours} horas antes do horário. "
+            "Fale com o estabelecimento.",
+        )
+
+
 async def cancel(session: AsyncSession, booking: models.Booking, deadline_hours: int) -> None:
     if booking.status == "cancelled":
         return
     if booking.status != "confirmed":
         raise HTTPException(409, "Só agendamentos confirmados podem ser cancelados")
-    if booking.starts_at <= datetime.now(UTC):
-        raise HTTPException(409, "Não é possível cancelar um atendimento que já começou")
-    if booking.starts_at - datetime.now(UTC) < timedelta(hours=deadline_hours):
-        raise HTTPException(
-            409,
-            f"O cancelamento pelo site só vale até {deadline_hours} horas antes do horário. "
-            "Fale com o estabelecimento.",
-        )
+    check_deadline(booking, deadline_hours, "cancelar")
     booking.status = "cancelled"
     session.add(events.booking_cancelled(booking))
     await session.commit()
@@ -414,6 +418,45 @@ async def get_agenda(
     return bookings.all()
 
 
+async def reschedule(
+    session: AsyncSession,
+    catalog: CatalogClient,
+    booking: models.Booking,
+    professional_id: UUID,
+    starts_at: datetime,
+    *,
+    by_owner: bool = False,
+) -> None:
+    if booking.status != "confirmed":
+        raise HTTPException(409, "Só agendamentos confirmados podem ser remarcados")
+    if not by_owner:
+        business = await get_business_or_404(catalog, booking.business_id)
+        check_deadline(booking, business.cancel_deadline_hours, "remarcar")
+    previous_professional_id, previous_starts_at = booking.professional_id, booking.starts_at
+    business, professional, service, ends_at = await check_slot(
+        session,
+        catalog,
+        booking.business_id,
+        professional_id,
+        booking.service_id,
+        starts_at,
+        by_owner=by_owner,
+        booking_id=booking.id,
+    )
+    booking.professional_id, booking.starts_at, booking.ends_at = (
+        professional_id,
+        starts_at,
+        ends_at,
+    )
+    session.add(
+        events.booking_rescheduled(
+            booking, business, professional, service, previous_professional_id, previous_starts_at
+        )
+    )
+    await commit_or_conflict(session)
+    BOOKINGS.add(1, {"event": "rescheduled"})
+
+
 @router.post("/bookings/{booking_id}/reschedule", response_model=schemas.Booking)
 async def reschedule_booking(
     booking_id: UUID,
@@ -424,32 +467,17 @@ async def reschedule_booking(
 ) -> models.Booking:
     booking = await get_booking_or_404(session, booking_id, with_for_update=True)
     check_owner(claims, booking.business_id)
-    if booking.status != "confirmed":
-        raise HTTPException(409, "Só agendamentos confirmados podem ser remarcados")
-    previous_professional_id, previous_starts_at = booking.professional_id, booking.starts_at
     professional_id = data.professional_id or booking.professional_id
-    business, professional, service, ends_at = await check_slot(
-        session,
-        catalog,
-        booking.business_id,
-        professional_id,
-        booking.service_id,
-        data.starts_at,
-        by_owner=True,
-        booking_id=booking.id,
-    )
-    booking.professional_id, booking.starts_at, booking.ends_at = (
-        professional_id,
-        data.starts_at,
-        ends_at,
-    )
-    session.add(
-        events.booking_rescheduled(
-            booking, business, professional, service, previous_professional_id, previous_starts_at
-        )
-    )
-    await commit_or_conflict(session)
-    BOOKINGS.add(1, {"event": "rescheduled"})
+    await reschedule(session, catalog, booking, professional_id, data.starts_at, by_owner=True)
+    return booking
+
+
+@router.post("/bookings/{booking_id}/reschedule-by-customer", response_model=schemas.Booking)
+async def reschedule_booking_by_customer(
+    booking_id: UUID, data: schemas.CustomerRescheduleIn, session: Session, catalog: Catalog
+) -> models.Booking:
+    booking = await get_booking_or_404(session, booking_id, with_for_update=True)
+    await reschedule(session, catalog, booking, booking.professional_id, data.starts_at)
     return booking
 
 
