@@ -24,7 +24,7 @@ const error = ref('')
 const list = ref<HTMLElement>()
 
 const UNAVAILABLE = 'O assistente está fora do ar no momento. Tente de novo mais tarde.'
-assistantOnline.then((online) => {
+void assistantOnline.then((online) => {
   if (!online) error.value = UNAVAILABLE
 })
 
