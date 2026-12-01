@@ -78,7 +78,7 @@ const heatmap = computed(() => {
     { length: Math.max(...hourRange) - Math.min(...hourRange) + 1 },
     (_, i) => Math.min(...hourRange) + i,
   )
-  const weekdays = [...new Set(hours.value.map((h) => h.weekday))].sort()
+  const weekdays = [...new Set(hours.value.map((h) => h.weekday))].sort((a, b) => a - b)
   return {
     columns,
     rows: weekdays.map((weekday) => ({

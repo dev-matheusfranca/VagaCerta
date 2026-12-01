@@ -5,6 +5,15 @@ Todas as mudanças relevantes do projeto ficam registradas neste arquivo.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.9.3] - 2026-12-01
+
+### Corrigido
+
+- A cobertura passa a medir o código que roda depois das consultas ao banco (SQLAlchemy assíncrono usa
+  greenlets): as APIs apareciam com 54% a 65% mesmo com os testes passando por elas.
+- Front: promessas tratadas no menu, no assistente e no card de assinatura, e ordenação numérica dos dias
+  no mapa de horários de pico.
+
 ## [0.9.2] - 2026-11-30
 
 ### Corrigido

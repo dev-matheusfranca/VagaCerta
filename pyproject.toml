@@ -80,3 +80,4 @@ source_pkgs = [
     "webhooks",
 ]
 relative_files = true
+concurrency = ["greenlet", "thread"]

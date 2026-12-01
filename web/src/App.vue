@@ -5,7 +5,7 @@ import { assistantOnline } from './api'
 import { keycloak, register } from './auth'
 
 const assistant = ref(false)
-assistantOnline.then((online) => (assistant.value = online))
+void assistantOnline.then((online) => (assistant.value = online))
 </script>
 
 <template>

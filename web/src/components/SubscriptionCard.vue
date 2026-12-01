@@ -79,7 +79,7 @@ async function subscribe() {
 }
 
 function changePlan(plan: Plan) {
-  run(() => billingApi.changePlan(props.businessId, plan.id), 'Não foi possível trocar de plano')
+  void run(() => billingApi.changePlan(props.businessId, plan.id), 'Não foi possível trocar de plano')
 }
 
 async function cancel() {
