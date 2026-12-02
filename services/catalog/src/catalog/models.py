@@ -14,7 +14,7 @@ def image_url(image_id: uuid.UUID | None) -> str | None:
 
 
 class Image(Base):
-    """Logo ou foto. Cada troca cria uma imagem nova, então a URL pode ficar em cache para sempre."""
+    """Logo ou foto. Cada troca cria uma imagem nova: a URL pode ficar em cache para sempre."""
 
     __tablename__ = "images"
 
