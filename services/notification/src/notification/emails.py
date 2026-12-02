@@ -47,7 +47,7 @@ def rescheduled(booking: BookingDetails) -> EmailMessage:
         subject=f"Agendamento remarcado: {booking.service_name} · {booking.business_name}",
         label="Agendamento remarcado",
         title=f"Seu horário mudou, {_first_name(booking)}",
-        intro="O estabelecimento remarcou seu atendimento. Confira o novo horário abaixo.",
+        intro="Seu atendimento foi remarcado. Confira o novo horário abaixo.",
         accent="#168373",
     )
 
