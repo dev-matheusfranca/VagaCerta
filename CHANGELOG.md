@@ -5,6 +5,12 @@ Todas as mudanças relevantes do projeto ficam registradas neste arquivo.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.10.1] - 2026-12-02
+
+### Corrigido
+
+- Promessa do envio de imagem tratada explicitamente (apontamento de confiabilidade do SonarCloud).
+
 ## [0.10.0] - 2026-12-02
 
 ### Adicionado
