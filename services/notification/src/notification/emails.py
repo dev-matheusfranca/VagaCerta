@@ -47,7 +47,7 @@ def rescheduled(booking: BookingDetails) -> EmailMessage:
         subject=f"Agendamento remarcado: {booking.service_name} · {booking.business_name}",
         label="Agendamento remarcado",
         title=f"Seu horário mudou, {_first_name(booking)}",
-        intro="O estabelecimento remarcou seu atendimento. Confira o novo horário abaixo.",
+        intro="Seu atendimento foi remarcado. Confira o novo horário abaixo.",
         accent="#168373",
     )
 
@@ -80,6 +80,30 @@ def offer(details: OfferDetails) -> EmailMessage:
     )
 
 
+OWNER_NOTICES = {
+    "booking.created": ("Novo agendamento", "agendou", "#168373"),
+    "booking.rescheduled": ("Agendamento remarcado", "remarcou", "#b45309"),
+    "booking.cancelled": ("Agendamento cancelado", "cancelou", "#64748b"),
+}
+
+
+def owner_notice(event_type: str, booking: BookingDetails) -> EmailMessage:
+    label, verb, accent = OWNER_NOTICES[event_type]
+    return _email(
+        booking,
+        subject=f"{label}: {booking.customer_name} · {booking.service_name}",
+        label=label,
+        title=f"{booking.customer_name} {verb} {booking.service_name}",
+        intro=f"Contato do cliente: {booking.customer_phone or booking.customer_email}.",
+        accent=accent,
+        cta="Abrir o painel",
+        link=f"{WEB_URL}/painel",
+        to=formataddr((booking.business_name, booking.business_email or "")),
+        footer=f"Você recebeu este aviso porque é o contato de {booking.business_name} no "
+        "VagaCerta. Para mudar o e-mail, acesse as configurações do painel.",
+    )
+
+
 def _first_name(booking: BookingDetails) -> str:
     return booking.customer_name.split()[0]
 
@@ -94,6 +118,8 @@ def _email(
     accent: str,
     cta: str = "Ver agendamento",
     link: str | None = None,
+    to: str | None = None,
+    footer: str = "Você recebeu este e-mail porque fez um agendamento pelo VagaCerta.",
 ) -> EmailMessage:
     tz = ZoneInfo(booking.timezone)
     start, end = booking.starts_at.astimezone(tz), booking.ends_at.astimezone(tz)
@@ -111,7 +137,7 @@ def _email(
     message = EmailMessage()
     message["From"] = SENDER
     # O consumidor só monta e-mail para quem tem endereço.
-    message["To"] = formataddr((booking.customer_name, booking.customer_email or ""))
+    message["To"] = to or formataddr((booking.customer_name, booking.customer_email or ""))
     message["Subject"] = subject
     message.set_content(
         "\n".join([title, "", intro, "", *(f"{k}: {v}" for k, v in details.items()), "", link, ""])
@@ -131,6 +157,7 @@ def _email(
             rows=rows,
             link=escape(link),
             cta=escape(cta),
+            footer=escape(footer),
         ),
         subtype="html",
     )

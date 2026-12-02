@@ -4,8 +4,8 @@ from collections.abc import AsyncIterator, Sequence
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Request
-from sqlalchemy import or_, select
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
+from sqlalchemy import delete, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
@@ -25,6 +25,7 @@ Admin = Depends(require_role("admin"))
 Owner = Annotated[Claims, Depends(require_role("owner"))]
 Manager = Annotated[Claims, Depends(require_role("owner", "admin"))]
 DETAIL = [selectinload(models.Business.professionals), selectinload(models.Business.services)]
+MAX_IMAGE_BYTES = 1024 * 1024
 
 
 def check_owner(claims: Claims, business_id: UUID) -> None:
@@ -100,6 +101,7 @@ async def create_my_business(
         raise HTTPException(409, "Você já tem um estabelecimento")
     business = await new_business(session, data)
     business.owner_id = claims["sub"]
+    business.email = data.email or claims.get("email", "")
     business.professionals, business.services = [], []
     await session.flush()
     # O vínculo dono → estabelecimento é o grupo com o id dele, que vai no claim "businesses".
@@ -217,7 +219,9 @@ async def delete_professional(
     business_id: UUID, professional_id: UUID, claims: Manager, session: Session
 ) -> None:
     check_owner(claims, business_id)
-    await session.delete(await get_professional_or_404(session, business_id, professional_id))
+    professional = await get_professional_or_404(session, business_id, professional_id)
+    await delete_image(session, professional.photo_id)
+    await session.delete(professional)
     await session.commit()
 
 
@@ -255,4 +259,89 @@ async def delete_service(
 ) -> None:
     check_owner(claims, business_id)
     await session.delete(await get_service_or_404(session, business_id, service_id))
+    await session.commit()
+
+
+async def delete_image(session: AsyncSession, image_id: UUID | None) -> None:
+    if image_id:
+        await session.execute(delete(models.Image).where(models.Image.id == image_id))
+
+
+async def replace_image(request: Request, session: AsyncSession, old_id: UUID | None) -> UUID:
+    data = b""
+    async for chunk in request.stream():
+        data += chunk
+        if len(data) > MAX_IMAGE_BYTES:
+            raise HTTPException(413, "A imagem deve ter até 1 MB")
+    # O tipo vem do conteúdo, não do cabeçalho que o navegador mandou.
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        content_type = "image/png"
+    elif data.startswith(b"\xff\xd8\xff"):
+        content_type = "image/jpeg"
+    elif data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        content_type = "image/webp"
+    else:
+        raise HTTPException(415, "Envie uma imagem PNG, JPEG ou WebP")
+    await delete_image(session, old_id)
+    image = models.Image(content_type=content_type, data=data)
+    session.add(image)
+    await session.flush()
+    return image.id
+
+
+@router.get("/images/{image_id}")
+async def get_image(image_id: UUID, session: Session) -> Response:
+    image = await session.get(models.Image, image_id)
+    if image is None:
+        raise HTTPException(404, "Imagem não encontrada")
+    # Trocar a imagem cria outra com id novo: esta URL nunca muda de conteúdo.
+    return Response(
+        image.data,
+        media_type=image.content_type,
+        headers={"Cache-Control": "public, max-age=31536000, immutable"},
+    )
+
+
+@router.put("/businesses/{business_id}/logo", response_model=schemas.Business)
+async def put_logo(
+    business_id: UUID, request: Request, claims: Manager, session: Session
+) -> models.Business:
+    check_owner(claims, business_id)
+    business = await get_business_or_404(session, business_id)
+    business.logo_id = await replace_image(request, session, business.logo_id)
+    await session.commit()
+    return business
+
+
+@router.delete("/businesses/{business_id}/logo", status_code=204)
+async def delete_logo(business_id: UUID, claims: Manager, session: Session) -> None:
+    check_owner(claims, business_id)
+    business = await get_business_or_404(session, business_id)
+    await delete_image(session, business.logo_id)
+    business.logo_id = None
+    await session.commit()
+
+
+@router.put(
+    "/businesses/{business_id}/professionals/{professional_id}/photo",
+    response_model=schemas.Professional,
+)
+async def put_photo(
+    business_id: UUID, professional_id: UUID, request: Request, claims: Manager, session: Session
+) -> models.Professional:
+    check_owner(claims, business_id)
+    professional = await get_professional_or_404(session, business_id, professional_id)
+    professional.photo_id = await replace_image(request, session, professional.photo_id)
+    await session.commit()
+    return professional
+
+
+@router.delete("/businesses/{business_id}/professionals/{professional_id}/photo", status_code=204)
+async def delete_photo(
+    business_id: UUID, professional_id: UUID, claims: Manager, session: Session
+) -> None:
+    check_owner(claims, business_id)
+    professional = await get_professional_or_404(session, business_id, professional_id)
+    await delete_image(session, professional.photo_id)
+    professional.photo_id = None
     await session.commit()

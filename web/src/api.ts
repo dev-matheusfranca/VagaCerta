@@ -11,6 +11,7 @@ export interface Professional {
   name: string
   specialty: string
   working_hours: WorkingHours[]
+  photo_url: string | null
 }
 
 export interface Service {
@@ -29,7 +30,9 @@ export interface Business {
   timezone: string
   slug: string
   phone: string
+  email: string
   active: boolean
+  logo_url: string | null
   min_advance_minutes: number
   max_advance_days: number
   cancel_deadline_hours: number
@@ -361,4 +364,32 @@ export const settingsApi = {
     send<Professional>('PUT', `/businesses/${businessId}/professionals/${id}`, data),
   deleteProfessional: (businessId: string, id: string) =>
     send<void>('DELETE', `/businesses/${businessId}/professionals/${id}`),
+}
+
+export const customerApi = {
+  reschedule: (id: string, starts_at: string) =>
+    request<Booking>(`/api/booking/bookings/${id}/reschedule-by-customer`, {
+      method: 'POST',
+      body: JSON.stringify({ starts_at }),
+    }),
+}
+
+// Logo do estabelecimento e foto dos profissionais (Catalog)
+
+async function putImage<T>(url: string, file: File) {
+  return request<T>(`/api/catalog${url}`, {
+    method: 'PUT',
+    body: file,
+    headers: { ...(await authorization()), 'Content-Type': file.type },
+  })
+}
+
+export const mediaApi = {
+  putLogo: (businessId: string, file: File) =>
+    putImage<Business>(`/businesses/${businessId}/logo`, file),
+  deleteLogo: (businessId: string) => send<void>('DELETE', `/businesses/${businessId}/logo`),
+  putPhoto: (businessId: string, id: string, file: File) =>
+    putImage<Professional>(`/businesses/${businessId}/professionals/${id}/photo`, file),
+  deletePhoto: (businessId: string, id: string) =>
+    send<void>('DELETE', `/businesses/${businessId}/professionals/${id}/photo`),
 }

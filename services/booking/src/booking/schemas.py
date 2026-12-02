@@ -50,8 +50,11 @@ class Booking(ManualBookingIn):
     hold_expires_at: datetime | None
 
 
-class RescheduleIn(BaseModel):
+class CustomerRescheduleIn(BaseModel):
     starts_at: AwareDatetime
+
+
+class RescheduleIn(CustomerRescheduleIn):
     professional_id: UUID | None = None
 
 

@@ -5,6 +5,24 @@ Todas as mudanças relevantes do projeto ficam registradas neste arquivo.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.10.0] - 2026-12-02
+
+### Adicionado
+
+- Aviso ao dono por e-mail (e WhatsApp, quando configurado) quando um cliente agenda, cancela ou remarca.
+- Logo do estabelecimento e foto dos profissionais, enviadas nas configurações e exibidas na página
+  pública e no painel.
+- O cliente remarca o próprio horário pela página do agendamento, com o mesmo prazo do cancelamento.
+- Dados de demonstração da Barbearia Navalha de Ouro (um mês de histórico, faltas, clientes que voltam,
+  dia lotado com fila, vaga recuperada, bloqueios e teste grátis), o script `deploy/demo/reset.sh` e o
+  roteiro [demo.md](docs/demo.md).
+
+### Corrigido
+
+- A agenda do painel cabe na tela do celular.
+- O healthcheck do Keycloak espera a inicialização em máquinas mais lentas.
+- O seed da lista de espera espera o Booking por até 30 s.
+
 ## [0.9.3] - 2026-12-01
 
 ### Corrigido

@@ -40,6 +40,8 @@ async def test_reads_the_schedule_of_a_business(pact):
                 "name": match.str("Barbearia Navalha de Ouro"),
                 "address": match.str("Av. Brasil, 1200"),
                 "timezone": match.str("America/Sao_Paulo"),
+                "email": match.str("dono@navalhadeouro.com.br"),
+                "phone": match.str("(44) 99999-0000"),
                 "professionals": match.each_like(
                     {
                         "id": match.uuid(BUSINESS["professional_id"]),

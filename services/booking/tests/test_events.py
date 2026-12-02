@@ -26,3 +26,9 @@ def test_outbox_event_carries_the_trace_of_the_request():
 
     trace_id = format(span.get_span_context().trace_id, "032x")
     assert trace_id in event.trace_context["traceparent"]
+
+
+def test_business_phone_goes_in_e164_only_when_valid():
+    assert events._business_phone("(44) 3025-1234") == "+554430251234"
+    assert events._business_phone("ramal 12") is None
+    assert events._business_phone("") is None

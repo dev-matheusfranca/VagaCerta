@@ -27,6 +27,8 @@ BUSINESS = Business(
     name="Barbearia Teste",
     address="Rua A, 1",
     timezone=str(TZ),
+    email="dono@barbearia.com",
+    phone="(11) 98888-7777",
     professionals=[PROFESSIONAL],
     services=[SERVICE],
 )
@@ -486,6 +488,41 @@ async def test_owner_books_a_walk_in_ignoring_the_notice_rules(app, client, rule
     assert (await outbox(app))[0]["data"]["customer_email"] is None
 
 
+async def test_events_carry_the_owner_contact_and_whether_the_owner_acted(app, client):
+    site = (await client.post("/bookings", json=booking(9))).json()
+    await client.post(
+        f"/bookings/{site['id']}/reschedule-by-customer",
+        json={"starts_at": booking(11)["starts_at"]},
+    )
+    await client.post(f"/bookings/{site['id']}/cancel")
+    walk_in = (
+        await client.post(
+            f"/businesses/{BUSINESS.id}/bookings",
+            json={**SCHEDULE, "starts_at": booking(10)["starts_at"], "customer_name": "João"},
+            headers=OWNER,
+        )
+    ).json()
+    await client.post(
+        f"/bookings/{walk_in['id']}/reschedule",
+        json={"starts_at": booking(11)["starts_at"]},
+        headers=OWNER,
+    )
+    await client.post(f"/bookings/{walk_in['id']}/cancel-by-owner", headers=OWNER)
+
+    events = await outbox(app)
+
+    assert events[0]["data"]["business_email"] == "dono@barbearia.com"
+    assert events[0]["data"]["business_phone"] == "+5511988887777"
+    assert [(e["type"], e["data"]["by_owner"]) for e in events] == [
+        ("booking.created", False),
+        ("booking.rescheduled", False),
+        ("booking.cancelled", False),
+        ("booking.created", True),
+        ("booking.rescheduled", True),
+        ("booking.cancelled", True),
+    ]
+
+
 async def test_manual_booking_requires_the_owner(client):
     response = await client.post(f"/businesses/{BUSINESS.id}/bookings", json=booking(9))
 
@@ -528,6 +565,71 @@ async def test_reschedule_can_overlap_its_own_time_but_not_others(client):
     )
 
     assert (shifted.status_code, clash.status_code) == (200, 409)
+
+
+async def customer_reschedule(client, booking_id, hour, minute=0):
+    return await client.post(
+        f"/bookings/{booking_id}/reschedule-by-customer",
+        json={"starts_at": booking(hour, minute)["starts_at"]},
+    )
+
+
+async def test_customer_reschedules_without_logging_in(app, client):
+    created = (await client.post("/bookings", json=booking(9))).json()
+
+    moved = await customer_reschedule(client, created["id"], 11)
+
+    assert datetime.fromisoformat(moved.json()["starts_at"]) == datetime.combine(
+        TOMORROW, time(11), TZ
+    )
+    assert await free_hours(client) == ["09:00", "09:30", "10:00"]
+    rescheduled = (await outbox(app))[-1]
+    assert rescheduled["type"] == "booking.rescheduled"
+    assert rescheduled["data"]["professional_name"] == PROFESSIONAL.name
+
+
+async def test_customer_cannot_reschedule_after_the_deadline(app, client, rules):
+    created = (await client.post("/bookings", json=booking(9))).json()
+    rules(cancel_deadline_hours=48)
+
+    response = await customer_reschedule(client, created["id"], 11)
+
+    assert response.status_code == 409
+    assert "remarcar até 48 horas antes" in response.json()["detail"]
+    assert [e["type"] for e in await outbox(app)] == ["booking.created"]
+
+
+async def test_customer_reschedule_follows_the_booking_rules(client, rules):
+    cancelled = (await client.post("/bookings", json=booking(11))).json()
+    await client.post(f"/bookings/{cancelled['id']}/cancel")
+    created = (await client.post("/bookings", json=booking(9))).json()
+    await client.post("/bookings", json=booking(11))
+    await client.post(f"/businesses/{BUSINESS.id}/blocks", json=block(10, 11), headers=OWNER)
+
+    after_hours = await customer_reschedule(client, created["id"], 13)
+    blocked = await customer_reschedule(client, created["id"], 10)
+    taken = await customer_reschedule(client, created["id"], 11)
+    not_confirmed = await customer_reschedule(client, cancelled["id"], 9)
+    rules(min_advance_minutes=48 * 60, cancel_deadline_hours=0)
+    too_soon = await customer_reschedule(client, created["id"], 9, 30)
+    rules(active=False)
+    inactive = await customer_reschedule(client, created["id"], 9, 30)
+
+    assert [
+        r.status_code for r in (after_hours, blocked, taken, not_confirmed, too_soon, inactive)
+    ] == [422, 409, 409, 409, 422, 422]
+    assert taken.json()["detail"] == "Esse horário já está ocupado"
+    assert "antecedência" in too_soon.json()["detail"]
+
+
+async def test_customer_reschedule_keeps_the_buffer(client, rules):
+    rules(buffer_minutes=30)
+    created = (await client.post("/bookings", json=booking(9))).json()
+    await client.post("/bookings", json=booking(11))
+
+    response = await customer_reschedule(client, created["id"], 10)
+
+    assert response.status_code == 409
 
 
 async def test_customers_are_grouped_by_contact(app, client):

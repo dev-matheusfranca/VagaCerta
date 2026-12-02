@@ -56,6 +56,8 @@ async def handle_event(
         if details.customer_email:
             write = emails.confirmation if isinstance(event, BookingCreated) else emails.rescheduled
             await publish(write(details))
+        if details.business_email and not details.by_owner:
+            await publish(emails.owner_notice(event.type, details))
     elif isinstance(event, OfferCreated):
         await publish(emails.offer(event.data))
     elif booking := await session.get(Booking, event.data.booking_id):
@@ -63,6 +65,8 @@ async def handle_event(
         details = BookingDetails.model_validate(booking.details)
         if details.customer_email:
             await publish(emails.cancellation(details))
+        if details.business_email and not event.data.by_owner:
+            await publish(emails.owner_notice(event.type, details))
     if publish_whatsapp is not None:
         await whatsapp.notify(event, session, publish_whatsapp)
     await session.commit()

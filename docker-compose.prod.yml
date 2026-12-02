@@ -93,6 +93,7 @@ services:
 
   waitlist:
     <<: *app
+    command: sh -c "alembic upgrade head && exec opentelemetry-instrument uvicorn waitlist.main:app --host 0.0.0.0 --port 8000"
     environment:
       DATABASE_URL: postgresql+asyncpg://vagacerta:${POSTGRES_PASSWORD}@waitlist-db:5432/waitlist
       CLIENT_SECRET: ${WAITLIST_CLIENT_SECRET:?defina WAITLIST_CLIENT_SECRET no .env}
@@ -113,6 +114,7 @@ services:
 
   billing:
     <<: *app
+    command: sh -c "alembic upgrade head && exec opentelemetry-instrument uvicorn billing.main:app --host 0.0.0.0 --port 8000"
     environment:
       DATABASE_URL: postgresql+asyncpg://vagacerta:${POSTGRES_PASSWORD}@billing-db:5432/billing
       KEYCLOAK_ISSUER: *issuer

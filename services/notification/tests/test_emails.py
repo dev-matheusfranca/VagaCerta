@@ -35,6 +35,25 @@ def test_customer_input_is_escaped_in_html(details):
     assert "&lt;script&gt;" in html
 
 
+def test_owner_notice_goes_to_the_business_with_the_customer_contact(details):
+    booking = details.model_copy(
+        update={
+            "business_name": "Barbearia <b>Teste</b>",
+            "business_email": "dono@barbearia.com",
+            "customer_phone": "+5511999998888",
+        }
+    )
+
+    message = emails.owner_notice("booking.cancelled", booking)
+    html = message.get_body(("html",)).get_content()
+
+    assert message["To"].addresses[0].addr_spec == "dono@barbearia.com"
+    assert message["Subject"] == "Agendamento cancelado: Maria Silva · Corte"
+    assert "Contato do cliente: +5511999998888." in message.get_body(("plain",)).get_content()
+    assert "<b>" not in html
+    assert "contato de Barbearia &lt;b&gt;Teste&lt;/b&gt; no VagaCerta" in html
+
+
 def test_offer_links_to_the_claim_page_and_states_the_deadline(details):
     offer = OfferDetails(
         **details.model_dump(),

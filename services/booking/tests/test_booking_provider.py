@@ -33,6 +33,8 @@ def schedule(parameters: dict) -> Business:
         name="Barbearia Navalha de Ouro",
         address="Av. Brasil, 1200",
         timezone="America/Sao_Paulo",
+        email="dono@navalhadeouro.com.br",
+        phone="(44) 99999-0000",
         # Os contratos usam datas fixas, anos à frente.
         max_advance_days=365 * 10,
         professionals=[

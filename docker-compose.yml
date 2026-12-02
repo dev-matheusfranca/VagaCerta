@@ -102,6 +102,7 @@ services:
       context: .
       dockerfile: services/Dockerfile
       args: { SERVICE: waitlist }
+    command: sh -c "alembic upgrade head && python -m waitlist.seed && exec opentelemetry-instrument uvicorn waitlist.main:app --host 0.0.0.0 --port 8000"
     environment: &waitlist-env
       <<: *otel
       OTEL_SERVICE_NAME: waitlist
@@ -117,6 +118,7 @@ services:
     depends_on:
       waitlist-db: { condition: service_healthy }
       keycloak: { condition: service_healthy }
+      booking: { condition: service_healthy }
 
   waitlist-worker:
     build: *waitlist-build
@@ -253,6 +255,7 @@ services:
       context: .
       dockerfile: services/Dockerfile
       args: { SERVICE: billing }
+    command: sh -c "alembic upgrade head && python -m billing.seed && exec opentelemetry-instrument uvicorn billing.main:app --host 0.0.0.0 --port 8000"
     environment: &billing-env
       <<: *otel
       OTEL_SERVICE_NAME: billing
@@ -298,6 +301,8 @@ services:
       test: ["CMD-SHELL", "exec 3<>/dev/tcp/localhost/9000 && printf 'GET /auth/health/ready HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && grep -q UP <&3"]
       interval: 5s
       retries: 40
+      # Em máquina carregada, o start-dev leva minutos montando o Quarkus antes de responder.
+      start_period: 5m
 
   notification-db:
     <<: *postgres

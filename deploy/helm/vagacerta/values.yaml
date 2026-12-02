@@ -75,6 +75,7 @@ workloads:
   waitlist:
     image: vagacerta-waitlist:latest
     securityContext: *python-restricted
+    command: [sh, -c, "alembic upgrade head && python -m waitlist.seed && exec opentelemetry-instrument uvicorn waitlist.main:app --host 0.0.0.0 --port 8000"]
     otel: true
     env:
       DATABASE_URL: postgresql+asyncpg://vagacerta:vagacerta@postgres:5432/waitlist
@@ -86,7 +87,7 @@ workloads:
       OFFER_MINUTES: "15"
     ports: { http: 8000 }
     readiness: *api-readiness
-    waitFor: [postgres:5432, keycloak:8080]
+    waitFor: [postgres:5432, keycloak:8080, booking:8000]
 
   waitlist-worker:
     image: vagacerta-waitlist:latest
@@ -190,6 +191,7 @@ workloads:
   billing:
     image: vagacerta-billing:latest
     securityContext: *python-restricted
+    command: [sh, -c, "alembic upgrade head && python -m billing.seed && exec opentelemetry-instrument uvicorn billing.main:app --host 0.0.0.0 --port 8000"]
     otel: true
     env: &billing-env
       DATABASE_URL: postgresql+asyncpg://vagacerta:vagacerta@postgres:5432/billing

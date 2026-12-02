@@ -30,6 +30,7 @@ class ProfessionalIn(Schema):
 
 class Professional(ProfessionalIn):
     id: UUID
+    photo_url: str | None
 
 
 class ServiceIn(Schema):
@@ -52,6 +53,8 @@ def check_timezone(value: str) -> str:
 
 Timezone = Annotated[str, AfterValidator(check_timezone)]
 Slug = Annotated[str, Field(pattern=r"^[a-z0-9-]{3,60}$")]
+# Vazio desliga os avisos ao dono.
+Email = Annotated[str, Field(max_length=254, pattern=r"^([^@\s]+@[^@\s]+\.[^@\s]+)?$")]
 
 
 class BusinessIn(Schema):
@@ -62,6 +65,7 @@ class BusinessIn(Schema):
     timezone: Timezone = "America/Sao_Paulo"
     slug: Slug | None = None
     phone: str = Field("", max_length=20)
+    email: Email = ""
     min_advance_minutes: int = Field(60, ge=0)
     max_advance_days: int = Field(60, ge=1, le=365)
     cancel_deadline_hours: int = Field(2, ge=0)
@@ -76,6 +80,7 @@ class BusinessPatch(Schema):
     timezone: Timezone | None = None
     slug: Slug | None = None
     phone: str | None = Field(None, max_length=20)
+    email: Email | None = None
     min_advance_minutes: int | None = Field(None, ge=0)
     max_advance_days: int | None = Field(None, ge=1, le=365)
     cancel_deadline_hours: int | None = Field(None, ge=0)
@@ -90,6 +95,7 @@ class Business(BusinessIn):
     id: UUID
     slug: str
     active: bool
+    logo_url: str | None
 
 
 class BusinessDetail(Business):
