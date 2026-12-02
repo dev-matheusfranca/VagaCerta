@@ -28,6 +28,7 @@ def businesses() -> list[Business]:
             category="barbearia",
             description="Cortes clássicos e modernos, barba na toalha quente e um bom café.",
             address="Av. Brasil, 1200 · Zona 01, Maringá/PR",
+            phone="(44) 3025-1200",
             timezone="America/Sao_Paulo",
             professionals=[
                 Professional(
@@ -45,6 +46,7 @@ def businesses() -> list[Business]:
                 Service(name="Corte masculino", duration_minutes=30, price_cents=4500),
                 Service(name="Barba completa", duration_minutes=30, price_cents=3500),
                 Service(name="Corte + barba", duration_minutes=60, price_cents=7000),
+                Service(name="Pezinho", duration_minutes=15, price_cents=1500),
             ],
         ),
         Business(
