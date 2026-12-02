@@ -1,7 +1,7 @@
 import json
 import logging
 from collections.abc import Awaitable, Callable
-from typing import Any
+from typing import Any, Protocol
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -10,7 +10,7 @@ from opentelemetry import metrics, propagate, trace
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from notification.config import WEB_URL
-from notification.emails import MONTHS, WEEKDAYS
+from notification.emails import MONTHS, OWNER_NOTICES, WEEKDAYS
 from notification.events import BookingDetails, Event, OfferDetails
 from notification.mailer import _publish
 from notification.models import Booking
@@ -30,21 +30,38 @@ TEMPLATES = {
     "waitlist.offer_created": "vagacerta_vaga",
 }
 REMINDER = "vagacerta_lembrete"
+OWNER_NOTICE = "vagacerta_aviso_dono"
 
-Publish = Callable[[str, BookingDetails], Awaitable[None]]
+
+class Publish(Protocol):
+    def __call__(
+        self, template: str, details: BookingDetails, notice: str = "", /
+    ) -> Awaitable[None]: ...
+
+
 Send = Callable[[bytes], Awaitable[object]]
 
 
-def payload(template: str, details: BookingDetails) -> dict[str, Any]:
+def payload(template: str, details: BookingDetails, notice: str = "") -> dict[str, Any]:
+    """Com `notice`, é o aviso ao dono (OWNER_NOTICE), para o telefone do estabelecimento."""
     tz = ZoneInfo(details.timezone)
     start = details.starts_at.astimezone(tz)
-    texts = [
-        details.customer_name.split()[0],
-        details.service_name,
-        details.business_name,
-        f"{WEEKDAYS[start.weekday()]}, {start.day} de {MONTHS[start.month - 1]}, às {start:%H:%M}",
-    ]
-    if isinstance(details, OfferDetails):
+    when = (
+        f"{WEEKDAYS[start.weekday()]}, {start.day} de {MONTHS[start.month - 1]}, às {start:%H:%M}"
+    )
+    to = details.customer_phone
+    texts = [details.customer_name.split()[0], details.service_name, details.business_name, when]
+    if notice:
+        to = details.business_phone
+        texts = [
+            notice,
+            details.business_name,
+            details.customer_name,
+            details.service_name,
+            details.professional_name,
+            when,
+        ]
+    elif isinstance(details, OfferDetails):
         texts += [
             f"{WEB_URL}/ofertas/{details.offer_id}",
             f"{details.expires_at.astimezone(tz):%H:%M}",
@@ -54,7 +71,7 @@ def payload(template: str, details: BookingDetails) -> dict[str, Any]:
     return {
         "messaging_product": "whatsapp",
         "recipient_type": "individual",
-        "to": details.customer_phone,
+        "to": to,
         "type": "template",
         "template": {
             "name": template,
@@ -66,16 +83,24 @@ def payload(template: str, details: BookingDetails) -> dict[str, Any]:
     }
 
 
-async def publish(channel: AbstractChannel, template: str, details: BookingDetails) -> None:
-    if details.customer_phone:
-        await _publish(channel, json.dumps(payload(template, details)).encode(), QUEUE, 0)
+async def publish(
+    channel: AbstractChannel, template: str, details: BookingDetails, notice: str = ""
+) -> None:
+    message = payload(template, details, notice)
+    if message["to"]:
+        await _publish(channel, json.dumps(message).encode(), QUEUE, 0)
 
 
 async def notify(event: Event, session: AsyncSession, publish: Publish) -> None:
     if isinstance(event.data, BookingDetails):
-        await publish(TEMPLATES[event.type], event.data)
+        details = event.data
     elif booking := await session.get(Booking, event.data.booking_id):
-        await publish(TEMPLATES[event.type], BookingDetails.model_validate(booking.details))
+        details = BookingDetails.model_validate(booking.details)
+    else:
+        return
+    await publish(TEMPLATES[event.type], details)
+    if event.type in OWNER_NOTICES and not event.data.by_owner:
+        await publish(OWNER_NOTICE, details, OWNER_NOTICES[event.type][0])
 
 
 def retry_queue(failures: int) -> str:

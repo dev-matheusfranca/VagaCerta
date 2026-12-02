@@ -21,8 +21,9 @@ PHONE = "+5511999998888"
 
 
 class Outbox(list):
-    async def __call__(self, template, details):
-        self.append(template)
+    async def __call__(self, template, details, notice=""):
+        if whatsapp.payload(template, details, notice)["to"]:
+            self.append(template)
 
 
 @pytest.fixture
@@ -70,6 +71,48 @@ async def test_booking_messages_follow_the_e_mails(session, customer):  # noqa: 
     await handle_event(cancelled(customer), session, Mailbox(), now, outbox)
 
     assert outbox == ["vagacerta_confirmacao", "vagacerta_cancelamento"]
+
+
+def test_owner_notice_goes_to_the_business_phone(customer):
+    owner = customer.model_copy(update={"business_phone": "+5544999990000"})
+
+    payload = whatsapp.payload(whatsapp.OWNER_NOTICE, owner, "Novo agendamento")
+
+    assert payload["to"] == "+5544999990000"
+    assert texts(payload) == [
+        "Novo agendamento",
+        "Barbearia Teste",
+        "Maria Silva",
+        "Corte",
+        "Rafael Costa",
+        "quarta, 9 de janeiro, às 09:00",
+    ]
+
+
+async def test_owner_is_told_on_whatsapp_unless_they_did_it(session, customer):  # noqa: F811
+    outbox = Outbox()
+    now = customer.starts_at - timedelta(days=3)
+    booking = customer.model_copy(update={"business_phone": "+5544999990000"})
+    walk_in = booking.model_copy(update={"booking_id": uuid4(), "by_owner": True})
+
+    await handle_event(created(booking), session, Mailbox(), now, outbox)
+    await handle_event(cancelled(booking), session, Mailbox(), now, outbox)
+    await handle_event(created(walk_in), session, Mailbox(), now, outbox)
+
+    assert outbox == [
+        "vagacerta_confirmacao",
+        "vagacerta_aviso_dono",
+        "vagacerta_cancelamento",
+        "vagacerta_aviso_dono",
+        "vagacerta_confirmacao",
+    ]
+
+
+async def test_owner_without_phone_gets_nothing_queued(channel, customer):
+    await whatsapp.publish(channel, whatsapp.OWNER_NOTICE, customer, "Novo agendamento")
+
+    queue = await channel.get_queue(whatsapp.QUEUE)
+    assert await queue.get(fail=False) is None
 
 
 async def test_waitlist_offer_is_sent(session, customer):  # noqa: F811

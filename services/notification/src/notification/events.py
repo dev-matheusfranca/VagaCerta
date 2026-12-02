@@ -19,10 +19,15 @@ class BookingDetails(BaseModel):
     professional_name: str
     service_name: str
     price_cents: int
+    business_email: str | None = None
+    business_phone: str | None = None
+    # O dono não recebe aviso do que ele mesmo fez (encaixe, remarcação, cancelamento).
+    by_owner: bool = False
 
 
 class BookingRef(BaseModel):
     booking_id: UUID
+    by_owner: bool = False
 
 
 class BookingCreated(BaseModel):

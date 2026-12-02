@@ -129,6 +129,50 @@ async def test_walk_in_without_e_mail_gets_no_messages(session, details):
     assert await send_due_reminders(session, mailbox, details.starts_at) == 0
 
 
+class Recipients(list):
+    async def __call__(self, message):
+        self.append(message["To"].addresses[0].username)
+
+
+async def test_owner_is_e_mailed_about_what_customers_do(session, details):
+    recipients = Recipients()
+    booking = details.model_copy(update={"business_email": "dono@barbearia.com"})
+    now = details.starts_at - timedelta(days=3)
+
+    await handle_event(created(booking), session, recipients, now)
+    await handle_event(
+        BookingRescheduled(event_id=uuid4(), type="booking.rescheduled", data=booking),
+        session,
+        recipients,
+        now,
+    )
+    await handle_event(cancelled(booking), session, recipients, now)
+
+    assert recipients == ["maria", "dono"] * 3
+
+
+async def test_owner_is_not_told_about_what_they_did(session, details):
+    recipients = Recipients()
+    walk_in = details.model_copy(
+        update={"business_email": "dono@barbearia.com", "customer_email": None, "by_owner": True}
+    )
+    now = details.starts_at - timedelta(days=3)
+
+    await handle_event(created(walk_in), session, recipients, now)
+    await handle_event(
+        BookingCancelled(
+            event_id=uuid4(),
+            type="booking.cancelled",
+            data=BookingRef(booking_id=walk_in.booking_id, by_owner=True),
+        ),
+        session,
+        recipients,
+        now,
+    )
+
+    assert recipients == []
+
+
 async def test_waitlist_offer_is_e_mailed(session, details):
     mailbox = Mailbox()
     offer = OfferDetails(
