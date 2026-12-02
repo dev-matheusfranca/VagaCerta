@@ -30,7 +30,7 @@ function choose(event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
-  if (file) run(() => props.upload(file))
+  if (file) void run(() => props.upload(file))
 }
 </script>
 
