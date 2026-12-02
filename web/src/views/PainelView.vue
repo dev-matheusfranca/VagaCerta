@@ -286,7 +286,7 @@ async function cancel(booking: Booking) {
         <section
           v-for="column in columns"
           :key="column.professional.id"
-          class="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-ink/5"
+          class="min-w-0 rounded-3xl bg-white p-6 shadow-sm ring-1 ring-ink/5"
         >
           <header class="flex items-center gap-3">
             <img

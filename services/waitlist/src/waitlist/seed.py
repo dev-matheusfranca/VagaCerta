@@ -40,7 +40,7 @@ class BookedSlot(BaseModel):
 async def main() -> None:
     shop = await CatalogClient(CATALOG_URL).get_business(BARBERSHOP_ID)
     assert shop, "rode o seed do catálogo antes"
-    async with httpx.AsyncClient(base_url=BOOKING_URL, timeout=5) as booking_api:
+    async with httpx.AsyncClient(base_url=BOOKING_URL, timeout=30) as booking_api:
         responses = [
             await booking_api.get(f"/bookings/{booking_id}")
             for booking_id in (FULL_DAY_BOOKING_ID, RECOVERED_BOOKING_ID)
