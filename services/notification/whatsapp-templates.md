@@ -51,3 +51,23 @@ Tem um parâmetro a mais: `{{6}}` é o horário-limite para confirmar (exemplo: 
 Olá, {{1}}! Abriu uma vaga de {{2}} em {{3}}, {{4}}, e guardamos para você até as {{6}}.
 Confirme em {{5}}. Depois disso, ela passa para a próxima pessoa da fila.
 ```
+
+## `vagacerta_aviso_dono`
+
+Vai para o telefone do estabelecimento (cadastrado nas configurações do painel) quando um cliente
+agenda pelo site ou pela lista de espera, cancela ou remarca. O que o próprio dono faz não gera aviso.
+Os parâmetros são outros:
+
+| Parâmetro | Conteúdo | Exemplo |
+|---|---|---|
+| `{{1}}` | O que aconteceu | Novo agendamento, Agendamento cancelado ou Agendamento remarcado |
+| `{{2}}` | Estabelecimento | Barbearia Navalha de Ouro |
+| `{{3}}` | Nome do cliente | Maria Silva |
+| `{{4}}` | Serviço | Corte masculino |
+| `{{5}}` | Profissional | Rafael Costa |
+| `{{6}}` | Dia e horário, no fuso do estabelecimento | quarta, 9 de janeiro, às 09:00 |
+
+```
+Aviso do VagaCerta: {{1}} em {{2}}.
+Cliente: {{3}}, {{4}} com {{5}}, {{6}}. Confira a agenda no painel.
+```

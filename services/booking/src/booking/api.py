@@ -276,7 +276,9 @@ async def create_manual_booking(
     booking, business, professional, service = await reserve(
         data, business_id, session, catalog, by_owner=True
     )
-    session.add_all([booking, events.booking_created(booking, business, professional, service)])
+    session.add_all(
+        [booking, events.booking_created(booking, business, professional, service, by_owner=True)]
+    )
     await commit_or_conflict(session)
     BOOKINGS.add(1, {"event": "created", "source": "manual"})
     return booking
@@ -346,14 +348,16 @@ def check_deadline(booking: models.Booking, deadline_hours: int, action: str) ->
         )
 
 
-async def cancel(session: AsyncSession, booking: models.Booking, deadline_hours: int) -> None:
+async def cancel(
+    session: AsyncSession, booking: models.Booking, deadline_hours: int, by_owner: bool = False
+) -> None:
     if booking.status == "cancelled":
         return
     if booking.status != "confirmed":
         raise HTTPException(409, "Só agendamentos confirmados podem ser cancelados")
     check_deadline(booking, deadline_hours, "cancelar")
     booking.status = "cancelled"
-    session.add(events.booking_cancelled(booking))
+    session.add(events.booking_cancelled(booking, by_owner))
     await session.commit()
     BOOKINGS.add(1, {"event": "cancelled"})
 
@@ -372,7 +376,7 @@ async def cancel_booking_by_owner(
 ) -> models.Booking:
     booking = await get_booking_or_404(session, booking_id, with_for_update=True)
     check_owner(claims, booking.business_id)
-    await cancel(session, booking, deadline_hours=0)
+    await cancel(session, booking, deadline_hours=0, by_owner=True)
     return booking
 
 
@@ -450,7 +454,13 @@ async def reschedule(
     )
     session.add(
         events.booking_rescheduled(
-            booking, business, professional, service, previous_professional_id, previous_starts_at
+            booking,
+            business,
+            professional,
+            service,
+            previous_professional_id,
+            previous_starts_at,
+            by_owner=by_owner,
         )
     )
     await commit_or_conflict(session)

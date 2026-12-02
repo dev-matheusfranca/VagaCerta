@@ -7,7 +7,8 @@
       "contents": {
         "content": {
           "data": {
-            "booking_id": "5d6e7f80-9a1b-4c2d-8e3f-4a5b6c7d8e9f"
+            "booking_id": "5d6e7f80-9a1b-4c2d-8e3f-4a5b6c7d8e9f",
+            "by_owner": false
           },
           "event_id": "0b1c2d3e-4f50-4617-8293-a4b5c6d7e8f9",
           "type": "booking.cancelled"
@@ -24,6 +25,14 @@
               {
                 "match": "regex",
                 "regex": "^([0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12})$"
+              }
+            ]
+          },
+          "$.data.by_owner": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "boolean"
               }
             ]
           },
@@ -50,7 +59,10 @@
           "data": {
             "booking_id": "5d6e7f80-9a1b-4c2d-8e3f-4a5b6c7d8e9f",
             "business_address": "Av. Brasil, 1200",
+            "business_email": "dono@navalhadeouro.com.br",
             "business_name": "Barbearia Navalha de Ouro",
+            "business_phone": "+5544999990000",
+            "by_owner": false,
             "customer_email": "ana@example.com",
             "customer_name": "Ana Souza",
             "customer_phone": "+5511987654321",
@@ -87,11 +99,35 @@
               }
             ]
           },
+          "$.data.business_email": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
           "$.data.business_name": {
             "combine": "AND",
             "matchers": [
               {
                 "match": "type"
+              }
+            ]
+          },
+          "$.data.business_phone": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.data.by_owner": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "boolean"
               }
             ]
           },
@@ -192,7 +228,10 @@
           "data": {
             "booking_id": "5d6e7f80-9a1b-4c2d-8e3f-4a5b6c7d8e9f",
             "business_address": "Av. Brasil, 1200",
+            "business_email": "dono@navalhadeouro.com.br",
             "business_name": "Barbearia Navalha de Ouro",
+            "business_phone": "+5544999990000",
+            "by_owner": false,
             "customer_email": "ana@example.com",
             "customer_name": "Ana Souza",
             "customer_phone": "+5511987654321",
@@ -229,11 +268,35 @@
               }
             ]
           },
+          "$.data.business_email": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
           "$.data.business_name": {
             "combine": "AND",
             "matchers": [
               {
                 "match": "type"
+              }
+            ]
+          },
+          "$.data.business_phone": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "type"
+              }
+            ]
+          },
+          "$.data.by_owner": {
+            "combine": "AND",
+            "matchers": [
+              {
+                "match": "boolean"
               }
             ]
           },

@@ -21,6 +21,11 @@ BOOKING = {
     "service_name": match.str("Corte masculino"),
     "price_cents": match.int(4500),
 }
+OWNER = {
+    "business_email": match.str("dono@navalhadeouro.com.br"),
+    "business_phone": match.str("+5544999990000"),
+    "by_owner": match.bool(False),
+}
 
 
 @pytest.fixture(scope="module", autouse=True)
@@ -48,9 +53,12 @@ def test_reads_booking_events():
     expect(
         "booking",
         {
-            "booking.created": BOOKING,
-            "booking.rescheduled": BOOKING,
-            "booking.cancelled": {"booking_id": BOOKING["booking_id"]},
+            "booking.created": {**BOOKING, **OWNER},
+            "booking.rescheduled": {**BOOKING, **OWNER},
+            "booking.cancelled": {
+                "booking_id": BOOKING["booking_id"],
+                "by_owner": OWNER["by_owner"],
+            },
         },
     )
 

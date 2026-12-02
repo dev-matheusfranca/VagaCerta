@@ -27,6 +27,8 @@ BUSINESS = Business(
     name="Barbearia Teste",
     address="Rua A, 1",
     timezone=str(TZ),
+    email="dono@barbearia.com",
+    phone="(11) 98888-7777",
     professionals=[PROFESSIONAL],
     services=[SERVICE],
 )
@@ -484,6 +486,41 @@ async def test_owner_books_a_walk_in_ignoring_the_notice_rules(app, client, rule
     assert created.status_code == 201
     assert after_hours.status_code == 422
     assert (await outbox(app))[0]["data"]["customer_email"] is None
+
+
+async def test_events_carry_the_owner_contact_and_whether_the_owner_acted(app, client):
+    site = (await client.post("/bookings", json=booking(9))).json()
+    await client.post(
+        f"/bookings/{site['id']}/reschedule-by-customer",
+        json={"starts_at": booking(11)["starts_at"]},
+    )
+    await client.post(f"/bookings/{site['id']}/cancel")
+    walk_in = (
+        await client.post(
+            f"/businesses/{BUSINESS.id}/bookings",
+            json={**SCHEDULE, "starts_at": booking(10)["starts_at"], "customer_name": "João"},
+            headers=OWNER,
+        )
+    ).json()
+    await client.post(
+        f"/bookings/{walk_in['id']}/reschedule",
+        json={"starts_at": booking(11)["starts_at"]},
+        headers=OWNER,
+    )
+    await client.post(f"/bookings/{walk_in['id']}/cancel-by-owner", headers=OWNER)
+
+    events = await outbox(app)
+
+    assert events[0]["data"]["business_email"] == "dono@barbearia.com"
+    assert events[0]["data"]["business_phone"] == "+5511988887777"
+    assert [(e["type"], e["data"]["by_owner"]) for e in events] == [
+        ("booking.created", False),
+        ("booking.rescheduled", False),
+        ("booking.cancelled", False),
+        ("booking.created", True),
+        ("booking.rescheduled", True),
+        ("booking.cancelled", True),
+    ]
 
 
 async def test_manual_booking_requires_the_owner(client):

@@ -83,7 +83,14 @@ async function submit() {
           <ArrowLeft class="size-4" /> Estabelecimentos
         </RouterLink>
         <div class="mt-6 flex items-center gap-5">
+          <img
+            v-if="business.logo_url"
+            :src="business.logo_url"
+            alt=""
+            class="size-16 shrink-0 rounded-2xl bg-white object-cover shadow-lg ring-4 ring-white/10"
+          />
           <span
+            v-else
             :class="category(business.category).tone"
             class="grid size-16 shrink-0 place-items-center rounded-2xl bg-linear-to-br shadow-lg ring-4 ring-white/10"
           >
@@ -163,7 +170,14 @@ async function submit() {
               class="flex items-center gap-3 rounded-2xl border py-2.5 pr-5 pl-2.5 text-left transition"
               @click="professionalId = p.id"
             >
+              <img
+                v-if="p.photo_url"
+                :src="p.photo_url"
+                alt=""
+                class="size-10 rounded-full object-cover"
+              />
               <span
+                v-else
                 class="grid size-10 place-items-center rounded-full bg-linear-to-br from-brand-400 to-brand-700 text-sm font-bold text-white"
               >
                 {{ initials(p.name) }}

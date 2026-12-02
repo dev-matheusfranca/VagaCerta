@@ -44,6 +44,7 @@ def token(*roles: str, sub: str = "user-1", businesses: tuple[str, ...] = ()) ->
         "aud": AUDIENCE,
         "exp": datetime.now(UTC) + timedelta(minutes=5),
         "sub": sub,
+        "email": f"{sub}@example.com",
         "realm_access": {"roles": list(roles)},
         "businesses": list(businesses),
     }
@@ -334,3 +335,82 @@ async def test_changes_require_an_admin_token(client):
     assert owner.status_code == 403
     assert forged.status_code == 401
     assert customer.status_code == 403
+
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"\0" * 100
+WEBP = b"RIFF\0\0\0\0WEBPVP8 " + b"\0" * 100
+
+
+def path(url):
+    return url.removeprefix("/api/catalog")
+
+
+async def test_owner_e_mail_comes_from_the_token_and_can_be_changed(client):
+    business = (await client.post("/me/business", json=BUSINESS, headers=token("owner"))).json()
+    owner = token("owner", businesses=(business["id"],))
+    url = f"/businesses/{business['id']}"
+
+    changed = await client.patch(url, json={"email": "avisos@barbearia.com"}, headers=owner)
+    invalid = await client.patch(url, json={"email": "barbearia"}, headers=owner)
+    cleared = await client.patch(url, json={"email": ""}, headers=owner)
+
+    assert business["email"] == "user-1@example.com"
+    assert changed.json()["email"] == "avisos@barbearia.com"
+    assert invalid.status_code == 422
+    assert cleared.json()["email"] == ""
+
+
+async def test_owner_uploads_replaces_and_removes_the_logo(client):
+    business = (await client.post("/businesses", json=BUSINESS)).json()
+    owner = token("owner", businesses=(business["id"],))
+    url = f"/businesses/{business['id']}/logo"
+
+    first = (await client.put(url, content=PNG, headers=owner)).json()["logo_url"]
+    second = (await client.put(url, content=WEBP, headers=owner)).json()["logo_url"]
+    image = await client.get(path(second))
+    replaced = await client.get(path(first))
+    detail = (await client.get(f"/businesses/{business['id']}")).json()
+    removed = await client.delete(url, headers=owner)
+
+    assert business["logo_url"] is None
+    assert detail["logo_url"] == second
+    assert (image.content, image.headers["content-type"]) == (WEBP, "image/webp")
+    assert "immutable" in image.headers["cache-control"]
+    assert replaced.status_code == 404
+    assert removed.status_code == 204
+    assert (await client.get(f"/businesses/{business['id']}")).json()["logo_url"] is None
+    assert (await client.get(path(second))).status_code == 404
+
+
+async def test_rejects_images_that_are_not_png_jpeg_or_webp_or_exceed_1_mb(client):
+    business = (await client.post("/businesses", json=BUSINESS)).json()
+    url = f"/businesses/{business['id']}/logo"
+
+    gif = await client.put(url, content=b"GIF89a" + b"\0" * 100)
+    large = await client.put(url, content=PNG + b"\0" * 1024 * 1024)
+    other_owner = await client.put(url, content=PNG, headers=token("owner", businesses=("x",)))
+
+    assert gif.status_code == 415
+    assert large.status_code == 413
+    assert other_owner.status_code == 403
+
+
+async def test_owner_manages_professional_photos(client):
+    business = (await client.post("/businesses", json=BUSINESS)).json()
+    base = f"/businesses/{business['id']}/professionals"
+    professional = (await client.post(base, json=PROFESSIONAL)).json()
+    url = f"{base}/{professional['id']}/photo"
+
+    photo = (await client.put(url, content=b"\xff\xd8\xff" + b"\0" * 100)).json()["photo_url"]
+    detail = (await client.get(f"/businesses/{business['id']}")).json()
+    image = await client.get(path(photo))
+    removed = await client.delete(url)
+    again = (await client.put(url, content=PNG)).json()["photo_url"]
+    await client.delete(f"{base}/{professional['id']}")
+
+    assert professional["photo_url"] is None
+    assert detail["professionals"][0]["photo_url"] == photo
+    assert image.headers["content-type"] == "image/jpeg"
+    assert removed.status_code == 204
+    assert (await client.get(path(photo))).status_code == 404
+    assert (await client.get(path(again))).status_code == 404
