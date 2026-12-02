@@ -178,7 +178,14 @@ async function cancel(booking: Booking) {
         class="relative mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-6 px-4 pt-8 pb-24 sm:px-6"
       >
         <div class="flex items-center gap-5">
+          <img
+            v-if="business.logo_url"
+            :src="business.logo_url"
+            alt=""
+            class="size-14 shrink-0 rounded-2xl bg-white object-cover shadow-lg ring-4 ring-white/10"
+          />
           <span
+            v-else
             :class="category(business.category).tone"
             class="grid size-14 shrink-0 place-items-center rounded-2xl bg-linear-to-br shadow-lg ring-4 ring-white/10"
           >
@@ -282,7 +289,14 @@ async function cancel(booking: Booking) {
           class="rounded-3xl bg-white p-6 shadow-sm ring-1 ring-ink/5"
         >
           <header class="flex items-center gap-3">
+            <img
+              v-if="column.professional.photo_url"
+              :src="column.professional.photo_url"
+              alt=""
+              class="size-11 rounded-full object-cover"
+            />
             <span
+              v-else
               class="grid size-11 place-items-center rounded-full bg-linear-to-br from-brand-400 to-brand-700 font-bold text-white"
             >
               {{ initials(column.professional.name) }}

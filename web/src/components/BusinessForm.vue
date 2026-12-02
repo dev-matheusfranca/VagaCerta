@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { Check, Copy, LoaderCircle, Store } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
-import { ApiError, settingsApi, type Business } from '../api'
+import { ApiError, mediaApi, settingsApi, type Business } from '../api'
 import { keycloak } from '../auth'
 import { CATEGORIES } from '../format'
+import ImagePicker from './ImagePicker.vue'
 
 // Sem estabelecimento, cria o do dono; com ele, edita dados, endereço público e regras da agenda.
 const props = defineProps<{ business?: Business }>()
@@ -14,6 +15,7 @@ const form = ref({
   category: props.business?.category ?? 'barbearia',
   address: props.business?.address ?? '',
   phone: props.business?.phone ?? '',
+  email: props.business?.email ?? '',
   description: props.business?.description ?? '',
   slug: props.business?.slug ?? '',
   min_advance_minutes: props.business?.min_advance_minutes ?? 60,
@@ -82,6 +84,15 @@ async function submit() {
   }
 }
 
+async function uploadLogo(file: File) {
+  emit('saved', await mediaApi.putLogo(props.business!.id, file))
+}
+
+async function removeLogo() {
+  await mediaApi.deleteLogo(props.business!.id)
+  emit('saved', { ...props.business!, logo_url: null })
+}
+
 async function copy() {
   await navigator.clipboard.writeText(publicUrl.value)
   copied.value = true
@@ -136,6 +147,14 @@ const input =
           class="mt-1"
         />
       </label>
+      <label v-if="business" class="block sm:col-span-2">
+        <span class="text-sm font-semibold">E-mail para avisos</span>
+        <input v-model="form.email" type="email" maxlength="254" :class="input" class="mt-1" />
+        <span class="mt-1 block text-xs text-ink/50">
+          Avisamos aqui quando um cliente agenda, cancela ou remarca. Deixe em branco para não
+          receber.
+        </span>
+      </label>
       <label class="block sm:col-span-2">
         <span class="text-sm font-semibold">Descrição</span>
         <textarea v-model="form.description" maxlength="500" rows="3" :class="input" class="mt-1" />
@@ -143,6 +162,13 @@ const input =
     </div>
 
     <template v-if="business">
+      <ImagePicker
+        class="mt-6"
+        label="Logo"
+        :url="business.logo_url"
+        :upload="uploadLogo"
+        :remove="removeLogo"
+      />
       <label class="mt-6 block">
         <span class="text-sm font-semibold">Endereço da sua página</span>
         <span

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { LoaderCircle, Plus, Trash2, Users, X } from 'lucide-vue-next'
 import { ref } from 'vue'
-import { ApiError, settingsApi, type Professional } from '../api'
+import { ApiError, mediaApi, settingsApi, type Professional } from '../api'
+import ImagePicker from './ImagePicker.vue'
 
 const props = defineProps<{ businessId: string; professionals: Professional[] }>()
 
@@ -28,7 +29,17 @@ function add() {
     name: '',
     specialty: '',
     working_hours: [0, 1, 2, 3, 4].map((weekday) => ({ weekday, start: '09:00', end: '18:00' })),
+    photo_url: null,
   })
+}
+
+async function uploadPhoto(row: Professional, file: File) {
+  row.photo_url = (await mediaApi.putPhoto(props.businessId, row.id, file)).photo_url
+}
+
+async function removePhoto(row: Professional) {
+  await mediaApi.deletePhoto(props.businessId, row.id)
+  row.photo_url = null
 }
 
 async function save(row: Professional) {
@@ -98,6 +109,15 @@ const input =
               <Trash2 class="size-4" />
             </button>
           </div>
+
+          <ImagePicker
+            v-if="row.id"
+            class="mt-4"
+            label="Foto"
+            :url="row.photo_url"
+            :upload="(file: File) => uploadPhoto(row, file)"
+            :remove="() => removePhoto(row)"
+          />
 
           <p class="mt-4 text-xs font-semibold text-ink/60">Expediente semanal</p>
           <ul class="mt-2 space-y-2">
