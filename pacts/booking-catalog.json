@@ -24,8 +24,10 @@
         "body": {
           "content": {
             "address": "Av. Brasil, 1200",
+            "email": "dono@navalhadeouro.com.br",
             "id": "6384a99a-146a-4b11-8e9b-db99b79e8fd2",
             "name": "Barbearia Navalha de Ouro",
+            "phone": "(44) 99999-0000",
             "professionals": [
               {
                 "id": "8f4c2a1e-5b6d-4e7f-9a0b-1c2d3e4f5a6b",
@@ -67,6 +69,14 @@
                 }
               ]
             },
+            "$.email": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
             "$.id": {
               "combine": "AND",
               "matchers": [
@@ -77,6 +87,14 @@
               ]
             },
             "$.name": {
+              "combine": "AND",
+              "matchers": [
+                {
+                  "match": "type"
+                }
+              ]
+            },
+            "$.phone": {
               "combine": "AND",
               "matchers": [
                 {

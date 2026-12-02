@@ -50,6 +50,8 @@ async def prepare(database_url: str, state: str, parameters: dict[str, str]) -> 
                     description="Cortes e barba",
                     address="Av. Brasil, 1200",
                     timezone="America/Sao_Paulo",
+                    email="dono@navalhadeouro.com.br",
+                    phone="(44) 99999-0000",
                     professionals=[
                         Professional(
                             id=UUID(parameters["professional_id"]),

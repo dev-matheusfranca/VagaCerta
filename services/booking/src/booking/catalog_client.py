@@ -35,6 +35,8 @@ class Business(BaseModel):
     timezone: str
     professionals: list[Professional]
     services: list[Service]
+    email: str = ""
+    phone: str = ""
     active: bool = True
     min_advance_minutes: int = 60
     max_advance_days: int = 60
