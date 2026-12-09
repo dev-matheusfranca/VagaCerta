@@ -331,6 +331,8 @@ export const agendaApi = {
     ownerRequest<void>(`/businesses/${businessId}/blocks/${id}`, 'DELETE'),
   customers: (businessId: string) =>
     ownerRequest<Customer[]>(`/businesses/${businessId}/customers`),
+  eraseCustomer: (businessId: string, contact: string) =>
+    ownerRequest<void>(`/businesses/${businessId}/customers/erase`, 'POST', { contact }),
 }
 
 export type BusinessIn = Pick<Business, 'name' | 'category' | 'description' | 'address' | 'phone'>

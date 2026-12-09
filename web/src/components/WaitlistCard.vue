@@ -3,12 +3,14 @@ import { BellRing, Check, LoaderCircle } from 'lucide-vue-next'
 import { ref } from 'vue'
 import { api, ApiError } from '../api'
 import { maskPhone } from '../format'
+import ConsentCheck from './ConsentCheck.vue'
 
 const props = defineProps<{
   businessId: string
   professionalId: string
   serviceId: string
   day: string
+  businessName: string
 }>()
 
 const name = ref('')
@@ -109,6 +111,7 @@ async function join() {
           Entrar na fila
         </button>
       </div>
+      <ConsentCheck :business-name="businessName" class="mt-3" />
       <p v-if="error" class="mt-3 text-sm font-medium text-rose-700">{{ error }}</p>
     </form>
   </div>
