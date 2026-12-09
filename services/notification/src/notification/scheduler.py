@@ -1,7 +1,7 @@
 import asyncio
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import DateTime, cast, delete, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from notification import emails, whatsapp
@@ -38,12 +38,28 @@ async def send_due_reminders(
     return sent
 
 
+# Depois do atendimento, a cópia dos dados do cliente não serve mais para lembretes nem avisos.
+RETENTION = timedelta(days=30)
+
+
+async def purge_past(session: AsyncSession, now: datetime) -> int:
+    ends_at = cast(Booking.details["ends_at"].astext, DateTime(timezone=True))
+    result = await session.execute(delete(Booking).where(ends_at < now - RETENTION))
+    await session.commit()
+    return int(result.rowcount)  # type: ignore[attr-defined]
+
+
 async def run_scheduler(
     sessionmaker: async_sessionmaker[AsyncSession],
     publish: Publish,
     publish_whatsapp: whatsapp.Publish | None,
 ) -> None:
+    last_purge = datetime.min.replace(tzinfo=UTC)
     while True:
+        now = datetime.now(UTC)
         async with sessionmaker() as session:
-            await send_due_reminders(session, publish, datetime.now(UTC), publish_whatsapp)
+            await send_due_reminders(session, publish, now, publish_whatsapp)
+            if now - last_purge > timedelta(hours=1):
+                await purge_past(session, now)
+                last_purge = now
         await asyncio.sleep(30)

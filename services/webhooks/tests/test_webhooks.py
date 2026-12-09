@@ -1,3 +1,4 @@
+import contextlib
 import hashlib
 import hmac
 import json
@@ -12,7 +13,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 
 from vagacerta_auth import AUDIENCE, TokenVerifier
-from webhooks import deliveries
+from webhooks import deliveries, worker
 from webhooks.main import create_app
 from webhooks.models import Delivery, Subscription
 
@@ -179,3 +180,57 @@ async def test_unsubscribing_removes_the_deliveries(client, session):
 
     assert response.status_code == 204
     assert await session.get(Subscription, created["id"]) is None
+
+
+async def test_finished_deliveries_are_purged_after_the_retention(client, session):
+    await subscribe(client)
+    [old, recent] = [await deliveries.fan_out(session, event()) for _ in range(2)]
+    now = datetime.now(UTC)
+    for ids, status, at in ((old, "delivered", now - timedelta(days=31)), (recent, "failed", now)):
+        delivery = await session.get(Delivery, ids[0])
+        delivery.status, delivery.updated_at = status, at
+    await session.commit()
+
+    purged = await deliveries.purge_finished(session, now)
+
+    assert purged == 1
+    assert await session.get(Delivery, recent[0]) is not None
+
+
+class Stop(Exception):
+    pass
+
+
+class FakeAsyncio:
+    """Substitui o `asyncio` do módulo testado: anota as esperas e para o laço na volta `turns`."""
+
+    def __init__(self, turns: int) -> None:
+        self.turns = turns
+        self.waits: list[float] = []
+
+    async def sleep(self, seconds: float) -> None:
+        self.waits.append(seconds)
+        if len(self.waits) == self.turns:
+            raise Stop
+
+
+def fake_sessionmaker():
+    return contextlib.nullcontext("session")
+
+
+async def test_purge_loop_cleans_finished_deliveries_every_hour(monkeypatch):
+    purged = []
+
+    async def purge_finished(session, now):
+        purged.append(session)
+        return 0
+
+    fake = FakeAsyncio(turns=2)
+    monkeypatch.setattr(deliveries, "purge_finished", purge_finished)
+    monkeypatch.setattr(worker, "asyncio", fake)
+
+    with pytest.raises(Stop):
+        await worker.purge(fake_sessionmaker)
+
+    assert purged == ["session", "session"]
+    assert fake.waits == [3600, 3600]

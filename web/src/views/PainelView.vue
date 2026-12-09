@@ -8,6 +8,7 @@ import {
   CalendarPlus,
   ChevronLeft,
   ChevronRight,
+  LifeBuoy,
   LoaderCircle,
   LogOut,
   Settings,
@@ -29,12 +30,15 @@ import { keycloak } from '../auth'
 import BlockDialog from '../components/BlockDialog.vue'
 import BookingTrail from '../components/BookingTrail.vue'
 import BusinessForm from '../components/BusinessForm.vue'
+import ChecklistCard from '../components/ChecklistCard.vue'
 import CustomersCard from '../components/CustomersCard.vue'
 import NewBookingDialog from '../components/NewBookingDialog.vue'
 import PastStats from '../components/PastStats.vue'
+import ShareCard from '../components/ShareCard.vue'
 import SubscriptionCard from '../components/SubscriptionCard.vue'
 import UpcomingStats from '../components/UpcomingStats.vue'
 import WebhooksCard from '../components/WebhooksCard.vue'
+import { supportLink } from '../config'
 import { category, currency, initials, longDate, maskPhone, time } from '../format'
 
 const business = ref<BusinessDetail>()
@@ -48,6 +52,7 @@ const blocks = ref<TimeBlock[]>([])
 const dialog = ref<'booking' | 'block'>()
 const rescheduling = ref<Booking>()
 const error = ref('')
+const shared = ref(false)
 const now = Date.now()
 
 const ownerName = keycloak.tokenParsed?.given_name
@@ -129,6 +134,7 @@ async function load() {
   notLinked.value = !businessId
   if (!businessId) return
   business.value = await api.business(businessId)
+  shared.value = localStorage.getItem(`vagacerta:divulgou:${businessId}`) === '1'
   day.value = new Intl.DateTimeFormat('en-CA', { timeZone: business.value.timezone }).format(
     new Date(),
   )
@@ -198,6 +204,14 @@ async function cancel(booking: Booking) {
         </div>
         <div class="flex items-center gap-3">
           <span class="text-sm text-brand-100/70">Olá, {{ ownerName }}</span>
+          <a
+            :href="supportLink(`Preciso de ajuda com o VagaCerta (${business.name})`)"
+            target="_blank"
+            rel="noopener"
+            class="inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-sm font-semibold transition hover:bg-white/20"
+          >
+            <LifeBuoy class="size-4" /> Ajuda
+          </a>
           <RouterLink
             :to="{ name: 'settings' }"
             class="inline-flex items-center gap-2 rounded-full bg-white/10 px-4 py-2 text-sm font-semibold transition hover:bg-white/20"
@@ -216,6 +230,7 @@ async function cancel(booking: Booking) {
 
     <div class="relative mx-auto -mt-14 max-w-6xl space-y-6 px-4 pb-16 sm:px-6">
       <SubscriptionCard :business-id="business.id" />
+      <ChecklistCard :business="business" :shared="shared" />
       <div
         class="flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-white p-4 shadow-sm ring-1 ring-ink/5 sm:px-6"
       >
@@ -440,6 +455,7 @@ async function cancel(booking: Booking) {
       <UpcomingStats :business-id="business.id" :timezone="business.timezone" />
       <PastStats :business-id="business.id" :timezone="business.timezone" />
       <CustomersCard :business-id="business.id" :timezone="business.timezone" />
+      <ShareCard :business="business" @shared="shared = true" />
       <WebhooksCard :business-id="business.id" :timezone="business.timezone" />
       <NewBookingDialog
         v-if="dialog === 'booking' || rescheduling"

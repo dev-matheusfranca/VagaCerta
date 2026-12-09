@@ -10,6 +10,16 @@ from audit.models import AuditRecord
 
 # Um único escritor por vez: sem isso, duas réplicas poderiam encadear no mesmo registro anterior.
 CHAIN_LOCK = 0x617564697400
+# O registro é imutável, então não guarda dados pessoais: um cliente que pede a exclusão (LGPD) não
+# poderia ser apagado daqui. Ficam os ids, que bastam para seguir o histórico de cada agendamento.
+PERSONAL_FIELDS = ("customer_name", "customer_email", "customer_phone")
+
+
+def without_personal_data(payload: dict[str, Any]) -> dict[str, Any]:
+    if "data" not in payload:
+        return payload
+    data = {k: v for k, v in payload["data"].items() if k not in PERSONAL_FIELDS}
+    return {**payload, "data": data}
 
 
 async def record(session: AsyncSession, topic: str, payload: dict[str, Any]) -> bool:
@@ -21,6 +31,7 @@ async def record(session: AsyncSession, topic: str, payload: dict[str, Any]) -> 
         return False
     last = await session.scalar(select(AuditRecord.hash).order_by(AuditRecord.seq.desc()).limit(1))
     prev_hash = last or GENESIS
+    payload = without_personal_data(payload)
     data = payload.get("data", {})
     session.add(
         AuditRecord(

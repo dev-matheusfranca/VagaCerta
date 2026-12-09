@@ -45,7 +45,26 @@ async def get_business_or_404(
     return business
 
 
+# Caminhos do site: um estabelecimento com um desses endereços ficaria escondido atrás da página.
+RESERVED_SLUGS = frozenset(
+    {
+        "api",
+        "auth",
+        "mcp",
+        "painel",
+        "estabelecimentos",
+        "agendamentos",
+        "ofertas",
+        "assistente",
+        "termos",
+        "privacidade",
+    }
+)
+
+
 async def slug_taken(session: AsyncSession, slug: str) -> bool:
+    if slug in RESERVED_SLUGS:
+        return True
     query = select(models.Business.id).where(models.Business.slug == slug)
     return await session.scalar(query) is not None
 
