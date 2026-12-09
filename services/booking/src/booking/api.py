@@ -563,3 +563,45 @@ async def list_customers(
         .order_by(last_booking_at.desc())
     )
     return rows.mappings().all()
+
+
+ERASED_NAME = "Cliente removido"
+PERSONAL_FIELDS = ("customer_name", "customer_email", "customer_phone")
+
+
+@router.post("/businesses/{business_id}/customers/erase", status_code=204)
+async def erase_customer(
+    business_id: UUID, data: schemas.CustomerErasureIn, session: Session, claims: Owner
+) -> None:
+    """Apaga nome, e-mail e telefone de um cliente a pedido dele (LGPD); a agenda fica anônima."""
+    check_owner(claims, business_id)
+    booking = models.Booking
+    contact = func.coalesce(func.lower(booking.customer_email), booking.customer_phone)
+    of_customer = and_(booking.business_id == business_id, contact == data.contact.strip().lower())
+    upcoming = await session.scalar(
+        select(func.count()).where(
+            of_customer,
+            booking.status.in_(("confirmed", "held")),
+            booking.starts_at > datetime.now(UTC),
+        )
+    )
+    if upcoming:
+        raise HTTPException(409, "Cancele os próximos horários do cliente antes de apagar os dados")
+    ids = (await session.scalars(select(booking.id).where(of_customer))).all()
+    if not ids:
+        raise HTTPException(404, "Cliente não encontrado")
+    await session.execute(
+        update(booking)
+        .where(booking.id.in_(ids))
+        .values(customer_name=ERASED_NAME, customer_email=None, customer_phone=None)
+    )
+    # Os eventos guardados na outbox também levam os dados; ficam só com os ids.
+    outbox = await session.scalars(
+        select(models.OutboxEvent).where(models.OutboxEvent.key.in_([str(i) for i in ids]))
+    )
+    for event in outbox:
+        event_data = {
+            k: v for k, v in event.payload.get("data", {}).items() if k not in PERSONAL_FIELDS
+        }
+        event.payload = {**event.payload, "data": event_data}
+    await session.commit()

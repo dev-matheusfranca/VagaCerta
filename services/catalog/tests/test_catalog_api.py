@@ -414,3 +414,11 @@ async def test_owner_manages_professional_photos(client):
     assert removed.status_code == 204
     assert (await client.get(path(photo))).status_code == 404
     assert (await client.get(path(again))).status_code == 404
+
+
+async def test_site_paths_are_not_business_slugs(client):
+    chosen = await client.post("/businesses", json={**BUSINESS, "slug": "termos"})
+    generated = await client.post("/businesses", json={**BUSINESS, "name": "Painel"})
+
+    assert chosen.status_code == 409
+    assert generated.json()["slug"] == "painel-2"

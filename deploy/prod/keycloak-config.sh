@@ -26,6 +26,10 @@ $kcadm update realms/vagacerta \
   -s "smtpServer.ssl=$ssl" \
   -s "smtpServer.starttls=$starttls"
 
+# Aceite dos termos de uso e da política de privacidade no primeiro acesso de quem se cadastra.
+$kcadm update authentication/required-actions/TERMS_AND_CONDITIONS "${realm[@]}" \
+  -s enabled=true -s defaultAction=true
+
 $kcadm update "clients/$(client_id vagacerta-web)" "${realm[@]}" \
   -s "rootUrl=https://$DOMAIN" \
   -s "redirectUris=[\"https://$DOMAIN/*\"]" \

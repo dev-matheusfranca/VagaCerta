@@ -7,13 +7,16 @@ O ambiente de produção é o `docker-compose.yml` com o override `docker-compos
 
 - coloca o Traefik nas portas 80 e 443 com certificado automático do Let's Encrypt (a 80 só redireciona
   para HTTPS e responde o desafio HTTP-01);
-- não publica nenhuma outra porta: bancos, Kafka, RabbitMQ e APIs só na rede interna, e o Grafana só em
-  `127.0.0.1:3000`;
-- deixa de fora Mailpit, Kafka UI, o dashboard do Traefik, o Swagger das APIs e os dados de demonstração;
+- não publica nenhuma outra porta: bancos, Kafka, RabbitMQ e APIs só na rede interna, e o Grafana (no
+  perfil `telemetry-local`) só em `127.0.0.1:3000`;
+- deixa de fora Mailpit, Kafka UI, o dashboard do Traefik, o Swagger das APIs, os dados de demonstração e
+  o assistente (o servidor MCP só sobe com `--profile ai`);
+- junta os bancos num Postgres só, com um banco por serviço;
 - lê todas as senhas e segredos do `.env`, guarda os dados em volumes e limita a memória de cada
   container;
-- sobe o Keycloak em modo de produção, com banco Postgres próprio;
-- faz backup diário de todos os bancos e manda alertas por e-mail.
+- sobe o Keycloak em modo de produção, com banco próprio no mesmo Postgres;
+- faz backup diário de todos os bancos e manda a telemetria para o Grafana Cloud ou para um Grafana na
+  própria VPS (seção 9).
 
 ## 1. DNS
 
@@ -68,9 +71,12 @@ Preencha o `.env`. Cada variável está explicada nele. Gere senhas e segredos c
 | `WAITLIST_CLIENT_SECRET`, `CATALOG_CLIENT_SECRET`, `BILLING_CLIENT_SECRET` | Segredos dos clientes de serviço do Keycloak |
 | `RABBITMQ_USER`, `RABBITMQ_PASSWORD` | Usuário do RabbitMQ |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `MAIL_FROM` | Envio de e-mail (Notification, Keycloak e Grafana) |
-| `GRAFANA_ADMIN_PASSWORD`, `ALERT_EMAIL` | Login do Grafana e destino dos alertas |
+| `COMPOSE_PROFILES` | `telemetry-cloud` (Grafana Cloud) ou `telemetry-local` (Grafana na VPS) |
+| `GRAFANA_CLOUD_OTLP_ENDPOINT`, `GRAFANA_CLOUD_OTLP_AUTH` | Envio da telemetria ao Grafana Cloud |
+| `GRAFANA_ADMIN_PASSWORD`, `ALERT_EMAIL` | Login do Grafana local e destino dos alertas |
 | `BACKUP_DIR`, `BACKUP_RETENTION_DAYS` | Pasta dos backups e por quantos dias mantê-los |
 | `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID` | Opcionais: lembretes pelo WhatsApp |
+| `SUPPORT_WHATSAPP` | Opcional: WhatsApp do suporte no botão "Ajuda" do painel |
 
 ## 4. Subir
 
@@ -129,8 +135,8 @@ Teste mandando um e-mail para [mail-tester.com](https://www.mail-tester.com) ou 
 
 ## 7. Backup e restauração
 
-O serviço `backup` faz `pg_dump` (formato custom, já compactado) de todos os bancos, inclusive o do
-Keycloak, todo dia às 03:00 UTC, em `BACKUP_DIR/<data>/<banco>.dump`, e apaga as pastas com mais de
+O serviço `backup` faz `pg_dump` (formato custom, já compactado) de cada banco do Postgres, inclusive o
+do Keycloak, todo dia às 03:00 UTC, em `BACKUP_DIR/<data>/<banco>.dump`, e apaga as pastas com mais de
 `BACKUP_RETENTION_DAYS` dias.
 
 ```bash
@@ -174,7 +180,31 @@ anterior, restaure os bancos do backup e suba de novo.
 
 ## 9. Alertas e observabilidade
 
-O Grafana (com Prometheus, Loki e Tempo) só escuta em `127.0.0.1:3000`. Acesse por túnel SSH:
+`COMPOSE_PROFILES` escolhe onde fica a telemetria. Nos dois casos o destino atende pelo nome `lgtm` na rede
+interna, então os serviços e o Traefik não mudam.
+
+### Grafana Cloud (`telemetry-cloud`, padrão)
+
+Na VPS fica só um OpenTelemetry Collector (até 128 MB, `observability/otelcol-cloud.yaml`), que recebe
+traces, métricas e logs, mede o disco e as filas do RabbitMQ e manda tudo para o Grafana Cloud (o plano
+gratuito basta para o piloto).
+
+1. Crie a conta e a stack em [grafana.com](https://grafana.com). Em *Connections > OpenTelemetry (OTLP)*,
+   gere um token e copie o endpoint (`https://otlp-gateway-prod-<região>.grafana.net/otlp`) e o ID da
+   instância.
+2. No `.env`: `GRAFANA_CLOUD_OTLP_ENDPOINT` com o endpoint e `GRAFANA_CLOUD_OTLP_AUTH` com
+   `echo -n '<ID da instância>:<token>' | base64 -w0`.
+3. `docker compose logs otelcol` não deve mostrar erros de exportação; em *Explore*, os serviços aparecem
+   pelo `service_name`.
+4. Recrie os alertas da tabela abaixo em *Alerting > Alert rules*, com as mesmas consultas de
+   `observability/alerting.yaml` (lá elas apontam para o Prometheus local; no Cloud, escolha a fonte
+   `grafanacloud-<stack>-prom`), e um *contact point* de e-mail para `ALERT_EMAIL`. Sem isso, nenhum
+   alerta é enviado.
+
+### Grafana na VPS (`telemetry-local`)
+
+O Grafana LGTM (Grafana, Prometheus, Loki e Tempo, até 1,5 GB) roda na própria VPS com os alertas já
+provisionados. Só escuta em `127.0.0.1:3000`. Acesse por túnel SSH:
 
 ```bash
 ssh -L 3000:localhost:3000 deploy@<ip da VPS>
@@ -195,9 +225,17 @@ As métricas de disco e das filas do RabbitMQ vêm de `observability/otelcol-pro
 da imagem; as do Traefik, por OTLP. Para testar o envio, em Alerting > Contact points > VagaCerta use
 “Test”.
 
+## Funil do piloto
+
+`deploy/prod/funil.sh` conta, direto dos bancos, quantas contas foram criadas, quantas viraram
+estabelecimento configurado, quantas já recebem agendamentos (e na última semana) e a situação das
+assinaturas. Rode toda semana durante o piloto para ver onde os donos param.
+
 ## Memória
 
-Os limites do override somam mais que 8 GB, mas o uso típico fica perto de 4 a 5 GB: Postgres (8 × até
-256 MB), Kafka e Keycloak (até 1 GB cada), Grafana LGTM (até 1,5 GB), RabbitMQ (até 512 MB) e os serviços
-Python (até 256 MB cada). Acompanhe com `docker stats` nas primeiras semanas e ajuste `mem_limit` no
+Com `telemetry-cloud`, os limites do override somam perto de 7 GB (6,4 GB depois que o `keycloak-config`
+termina): um Postgres (até 512 MB), Keycloak (até 1 GB), Kafka e RabbitMQ (até 512 MB cada), o coletor
+(até 128 MB) e os 14 processos Python (até 256 MB cada). Com `telemetry-local`, some 1,5 GB do Grafana
+LGTM. O uso típico fica bem abaixo dos limites: 8 GB sobram, e 4 GB com os 2 GB de swap devem bastar para
+o piloto, mas confirme. Acompanhe com `docker stats` nas primeiras semanas e ajuste `mem_limit` no
 override se algum container for reiniciado por falta de memória (`docker compose ps` mostra os reinícios).

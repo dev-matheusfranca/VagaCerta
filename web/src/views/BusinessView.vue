@@ -3,6 +3,7 @@ import { ArrowLeft, CalendarX2, Check, Clock, LoaderCircle, MapPin } from 'lucid
 import { computed, onMounted, ref, useTemplateRef } from 'vue'
 import { useRouter } from 'vue-router'
 import { api, ApiError, settingsApi, type BusinessDetail } from '../api'
+import ConsentCheck from '../components/ConsentCheck.vue'
 import SlotPicker from '../components/SlotPicker.vue'
 import WaitlistCard from '../components/WaitlistCard.vue'
 import { category, initials, longDate, maskPhone, price, time } from '../format'
@@ -213,6 +214,7 @@ async function submit() {
                 :professional-id="professionalId"
                 :service-id="serviceId"
                 :day="day"
+                :business-name="business.name"
               />
             </template>
           </SlotPicker>
@@ -291,6 +293,7 @@ async function submit() {
             />
           </label>
 
+          <ConsentCheck :business-name="business.name" class="mt-4" />
           <p v-if="error" class="mt-4 rounded-xl bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
             {{ error }}
           </p>

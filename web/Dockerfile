@@ -3,6 +3,8 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 COPY . .
+# WhatsApp do suporte no painel (só dígitos, com o 55); sem ele, o botão abre um e-mail.
+ARG VITE_SUPPORT_WHATSAPP=
 RUN npm run build
 
 # Variante oficial do nginx que roda sem root, na porta 8080.

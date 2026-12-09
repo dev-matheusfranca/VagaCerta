@@ -3,6 +3,7 @@ import { BotMessageSquare, CalendarCheck, LayoutDashboard } from 'lucide-vue-nex
 import { ref } from 'vue'
 import { assistantOnline } from './api'
 import { keycloak, register } from './auth'
+import { SUPPORT_EMAIL } from './config'
 
 const assistant = ref(false)
 void assistantOnline.then((online) => (assistant.value = online))
@@ -80,9 +81,11 @@ void assistantOnline.then((online) => (assistant.value = online))
           </RouterLink>
           <RouterLink :to="{ name: 'painel' }" class="hover:text-brand-700">Entrar</RouterLink>
           <button type="button" class="hover:text-brand-700" @click="register">Criar conta</button>
-          <a href="mailto:contato@vagacerta.com.br" class="hover:text-brand-700">
-            contato@vagacerta.com.br
-          </a>
+          <RouterLink :to="{ name: 'terms' }" class="hover:text-brand-700">Termos de uso</RouterLink>
+          <RouterLink :to="{ name: 'privacy' }" class="hover:text-brand-700">
+            Privacidade
+          </RouterLink>
+          <a :href="`mailto:${SUPPORT_EMAIL}`" class="hover:text-brand-700">{{ SUPPORT_EMAIL }}</a>
         </nav>
       </div>
       <p class="border-t border-ink/5 py-4 text-center text-xs text-ink/40">

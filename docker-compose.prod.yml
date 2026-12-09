@@ -5,70 +5,48 @@ x-pg-password: &pg-password ${POSTGRES_PASSWORD:?defina POSTGRES_PASSWORD no .en
 x-issuer: &issuer https://${DOMAIN:?defina DOMAIN no .env}/auth/realms/vagacerta
 x-rabbitmq-url: &rabbitmq-url amqp://${RABBITMQ_USER:?defina RABBITMQ_USER no .env}:${RABBITMQ_PASSWORD:?defina RABBITMQ_PASSWORD no .env}@rabbitmq:5672/
 
-x-db: &db
-  restart: unless-stopped
-  mem_limit: 256m
-  ports: !reset []
-
 x-app: &app
   restart: unless-stopped
   mem_limit: 256m
   ports: !reset []
 
+# Os bancos de cada serviço ficam num Postgres só (ver o serviço postgres); estes não sobem.
+x-split-db: &split-db
+  profiles: [split-db]
+
 services:
-  billing-db:
-    <<: *db
-    environment: { POSTGRES_PASSWORD: *pg-password }
-    volumes: [billing-db:/var/lib/postgresql/data]
+  catalog-db: *split-db
+  booking-db: *split-db
+  waitlist-db: *split-db
+  analytics-db: *split-db
+  audit-db: *split-db
+  webhooks-db: *split-db
+  notification-db: *split-db
+  billing-db: *split-db
 
-  catalog-db:
-    <<: *db
-    environment: { POSTGRES_PASSWORD: *pg-password }
-    volumes: [catalog-db:/var/lib/postgresql/data]
-
-  booking-db:
-    <<: *db
-    environment: { POSTGRES_PASSWORD: *pg-password }
-    volumes: [booking-db:/var/lib/postgresql/data]
-
-  waitlist-db:
-    <<: *db
-    environment: { POSTGRES_PASSWORD: *pg-password }
-    volumes: [waitlist-db:/var/lib/postgresql/data]
-
-  analytics-db:
-    <<: *db
-    environment: { POSTGRES_PASSWORD: *pg-password }
-    volumes: [analytics-db:/var/lib/postgresql/data]
-
-  audit-db:
-    <<: *db
-    environment: { POSTGRES_PASSWORD: *pg-password }
-    volumes: [audit-db:/var/lib/postgresql/data]
-
-  webhooks-db:
-    <<: *db
-    environment: { POSTGRES_PASSWORD: *pg-password }
-    volumes: [webhooks-db:/var/lib/postgresql/data]
-
-  notification-db:
-    <<: *db
-    environment: { POSTGRES_PASSWORD: *pg-password }
-    volumes: [notification-db:/var/lib/postgresql/data]
-
-  keycloak-db:
+  # Um servidor com um banco por serviço: cada serviço continua só com o próprio banco, e os nomes
+  # <banco>-db do desenvolvimento viram apelidos deste servidor (URLs, backup e restauração não mudam).
+  postgres:
     image: postgres:17-alpine
     restart: unless-stopped
-    mem_limit: 256m
+    mem_limit: 512m
+    # Pools do SQLAlchemy (até 15 conexões por processo) e do Keycloak somam mais que as 100 do padrão.
+    command: postgres -c max_connections=300
     environment:
       POSTGRES_USER: vagacerta
       POSTGRES_PASSWORD: *pg-password
-      POSTGRES_DB: keycloak
-    volumes: [keycloak-db:/var/lib/postgresql/data]
+      DATABASES: &databases catalog booking waitlist analytics audit webhooks notification billing keycloak
+    volumes:
+      - postgres:/var/lib/postgresql/data
+      - ./deploy/prod/postgres-init.sh:/docker-entrypoint-initdb.d/10-databases.sh:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U vagacerta"]
       interval: 2s
       retries: 15
+    networks:
+      default:
+        aliases: [catalog-db, booking-db, waitlist-db, analytics-db, audit-db, webhooks-db, notification-db,
+                  billing-db, keycloak-db]
 
   # Sem o seed: os dados de demonstração não entram em produção.
   catalog:
@@ -78,6 +56,8 @@ services:
       DATABASE_URL: postgresql+asyncpg://vagacerta:${POSTGRES_PASSWORD}@catalog-db:5432/catalog
       KEYCLOAK_ISSUER: *issuer
       CLIENT_SECRET: ${CATALOG_CLIENT_SECRET:?defina CATALOG_CLIENT_SECRET no .env}
+    depends_on: !override
+      postgres: { condition: service_healthy }
 
   booking:
     <<: *app
@@ -85,6 +65,9 @@ services:
     environment:
       DATABASE_URL: postgresql+asyncpg://vagacerta:${POSTGRES_PASSWORD}@booking-db:5432/booking
       KEYCLOAK_ISSUER: *issuer
+    depends_on: !override
+      postgres: { condition: service_healthy }
+      catalog: { condition: service_healthy }
 
   booking-relay:
     <<: *app
@@ -97,7 +80,9 @@ services:
     environment:
       DATABASE_URL: postgresql+asyncpg://vagacerta:${POSTGRES_PASSWORD}@waitlist-db:5432/waitlist
       CLIENT_SECRET: ${WAITLIST_CLIENT_SECRET:?defina WAITLIST_CLIENT_SECRET no .env}
-    depends_on:
+    depends_on: !override
+      postgres: { condition: service_healthy }
+      booking: { condition: service_healthy }
       keycloak-config: { condition: service_completed_successfully }
 
   waitlist-worker:
@@ -111,6 +96,8 @@ services:
     environment:
       DATABASE_URL: postgresql+asyncpg://vagacerta:${POSTGRES_PASSWORD}@analytics-db:5432/analytics
       KEYCLOAK_ISSUER: *issuer
+    depends_on: !override
+      postgres: { condition: service_healthy }
 
   billing:
     <<: *app
@@ -119,7 +106,8 @@ services:
       DATABASE_URL: postgresql+asyncpg://vagacerta:${POSTGRES_PASSWORD}@billing-db:5432/billing
       KEYCLOAK_ISSUER: *issuer
       CLIENT_SECRET: ${BILLING_CLIENT_SECRET:?defina BILLING_CLIENT_SECRET no .env}
-    depends_on:
+    depends_on: !override
+      postgres: { condition: service_healthy }
       keycloak-config: { condition: service_completed_successfully }
 
   billing-worker:
@@ -139,6 +127,8 @@ services:
     environment:
       DATABASE_URL: postgresql+asyncpg://vagacerta:${POSTGRES_PASSWORD}@audit-db:5432/audit
       KEYCLOAK_ISSUER: *issuer
+    depends_on: !override
+      postgres: { condition: service_healthy }
 
   audit-worker:
     <<: *app
@@ -152,6 +142,8 @@ services:
       RABBITMQ_URL: *rabbitmq-url
       KEYCLOAK_ISSUER: *issuer
       ALLOW_PRIVATE_TARGETS: "false"
+    depends_on: !override
+      postgres: { condition: service_healthy }
 
   webhooks-worker:
     <<: *app
@@ -171,9 +163,15 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:?defina SMTP_PASSWORD no .env}
       MAIL_FROM: ${MAIL_FROM:?defina MAIL_FROM no .env}
       WEB_URL: https://${DOMAIN}
+    depends_on: !override
+      postgres: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+      rabbitmq: { condition: service_healthy }
 
+  # O servidor MCP só serve ao assistente, que não roda em produção (precisa de GPU para o modelo).
   mcp-server:
     <<: *app
+    profiles: [ai]
     environment:
       WEB_URL: https://${DOMAIN}
 
@@ -191,10 +189,11 @@ services:
       KC_DB_URL: jdbc:postgresql://keycloak-db:5432/keycloak
       KC_DB_USERNAME: vagacerta
       KC_DB_PASSWORD: *pg-password
+      KC_DB_POOL_MAX_SIZE: "20"
     healthcheck:
       start_period: 2m
     depends_on:
-      keycloak-db: { condition: service_healthy }
+      postgres: { condition: service_healthy }
 
   # Ajusta o realm importado para produção: segredos, URLs, SSL, SMTP e remove os usuários de demonstração.
   keycloak-config:
@@ -230,13 +229,32 @@ services:
 
   kafka:
     restart: unless-stopped
-    mem_limit: 1g
+    mem_limit: 512m
     ports: !reset []
     environment:
       KAFKA_LOG_DIRS: /var/lib/kafka/data
+      # Um broker só, com poucos eventos por segundo: 256 MB de heap sobram.
+      KAFKA_HEAP_OPTS: -Xms128m -Xmx256m
     volumes: [kafka:/var/lib/kafka/data]
 
+  # Telemetria: COMPOSE_PROFILES escolhe entre o Grafana Cloud (telemetry-cloud, só um coletor leve na
+  # VPS) e o Grafana LGTM na própria VPS (telemetry-local, até 1,5 GB). Os dois atendem por "lgtm".
+  otelcol:
+    image: otel/opentelemetry-collector-contrib:0.166.0
+    profiles: [telemetry-cloud]
+    restart: unless-stopped
+    mem_limit: 128m
+    command: ["--config=/etc/otelcol/config.yaml"]
+    environment:
+      GRAFANA_CLOUD_OTLP_ENDPOINT: ${GRAFANA_CLOUD_OTLP_ENDPOINT:-}
+      GRAFANA_CLOUD_OTLP_AUTH: ${GRAFANA_CLOUD_OTLP_AUTH:-}
+    volumes: ["./observability/otelcol-cloud.yaml:/etc/otelcol/config.yaml:ro"]
+    networks:
+      default:
+        aliases: [lgtm]
+
   lgtm:
+    profiles: [telemetry-local]
     restart: unless-stopped
     mem_limit: 1536m
     # Só na própria VPS: acesse por túnel SSH (ssh -L 3000:localhost:3000).
@@ -257,6 +275,10 @@ services:
       - ./observability/otelcol-prod.yaml:/otel-lgtm/otelcol-prod.yaml:ro
 
   web:
+    build:
+      context: web
+      args:
+        VITE_SUPPORT_WHATSAPP: ${SUPPORT_WHATSAPP:-}
     restart: unless-stopped
     mem_limit: 64m
 
@@ -285,6 +307,7 @@ services:
       - letsencrypt:/letsencrypt
       - ./gateway/dynamic.yml:/etc/traefik/dynamic/base.yml:ro
       - ./deploy/prod/traefik.yml:/etc/traefik/dynamic/prod.yml:ro
+    depends_on: !override [web, catalog, booking, waitlist, analytics, audit, webhooks, billing, keycloak]
 
   # Um pg_dump por banco todo dia às 03:00 UTC, mantidos por BACKUP_RETENTION_DAYS dias.
   backup:
@@ -295,21 +318,13 @@ services:
     environment:
       PGUSER: vagacerta
       PGPASSWORD: *pg-password
-      DATABASES: catalog booking waitlist analytics audit webhooks notification billing keycloak
+      DATABASES: *databases
       BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-14}
     volumes:
       - ./deploy/prod/backup.sh:/backup.sh:ro
       - ${BACKUP_DIR:-./backups}:/backups
     depends_on:
-      catalog-db: { condition: service_healthy }
-      booking-db: { condition: service_healthy }
-      waitlist-db: { condition: service_healthy }
-      analytics-db: { condition: service_healthy }
-      audit-db: { condition: service_healthy }
-      webhooks-db: { condition: service_healthy }
-      notification-db: { condition: service_healthy }
-      keycloak-db: { condition: service_healthy }
-      billing-db: { condition: service_healthy }
+      postgres: { condition: service_healthy }
 
   mailpit:
     profiles: [dev]
@@ -318,15 +333,7 @@ services:
     profiles: [dev]
 
 volumes:
-  catalog-db:
-  booking-db:
-  waitlist-db:
-  analytics-db:
-  audit-db:
-  webhooks-db:
-  notification-db:
-  keycloak-db:
-  billing-db:
+  postgres:
   rabbitmq:
   kafka:
   lgtm:

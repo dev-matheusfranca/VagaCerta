@@ -11,7 +11,7 @@ from sqlalchemy.exc import DBAPIError
 from audit.chain import GENESIS
 from audit.main import create_app
 from audit.models import AuditRecord
-from audit.recorder import record
+from audit.recorder import record, without_personal_data
 from vagacerta_auth import AUDIENCE, TokenVerifier
 
 ISSUER = "http://keycloak.test/realms/vagacerta"
@@ -129,3 +129,20 @@ async def test_the_owner_follows_what_happened_to_a_booking(session, client):
         "booking.cancelled",
     ]
     assert (stranger.status_code, unknown.status_code) == (403, 404)
+
+
+async def test_personal_data_stays_out_of_the_log(session):
+    created = event("booking.created")
+    personal = {"customer_name": "Maria", "customer_email": "m@x.com", "customer_phone": None}
+    created["data"] |= personal
+
+    await record(session, "booking.events", created)
+
+    stored = await session.scalar(select(AuditRecord))
+    assert stored.payload["data"] == {"booking_id": str(BOOKING), "business_id": str(BUSINESS)}
+
+
+def test_event_without_data_is_kept_as_is():
+    payload = {"type": "business.updated", "id": "1"}
+
+    assert without_personal_data(payload) is payload

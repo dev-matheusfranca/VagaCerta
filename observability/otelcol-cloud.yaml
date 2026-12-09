@@ -1,0 +1,51 @@
+# Coletor da VPS no perfil telemetry-cloud: recebe traces, métricas e logs dos serviços e do Traefik,
+# mede o disco e as filas do RabbitMQ (como o otelcol-prod.yaml) e manda tudo para o Grafana Cloud.
+receivers:
+  otlp:
+    protocols:
+      grpc: { endpoint: 0.0.0.0:4317 }
+      http: { endpoint: 0.0.0.0:4318 }
+  hostmetrics:
+    collection_interval: 60s
+    scrapers:
+      filesystem:
+        metrics:
+          system.filesystem.utilization:
+            enabled: true
+  prometheus/rabbitmq:
+    config:
+      scrape_configs:
+        - job_name: rabbitmq
+          scrape_interval: 30s
+          metrics_path: /metrics/detailed
+          params:
+            family: [queue_coarse_metrics]
+          static_configs:
+            - targets: ["rabbitmq:15692"]
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 100
+  batch: {}
+
+exporters:
+  otlphttp/grafana-cloud:
+    endpoint: ${env:GRAFANA_CLOUD_OTLP_ENDPOINT}
+    headers:
+      Authorization: Basic ${env:GRAFANA_CLOUD_OTLP_AUTH}
+
+service:
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlphttp/grafana-cloud]
+    metrics:
+      receivers: [otlp, hostmetrics, prometheus/rabbitmq]
+      processors: [memory_limiter, batch]
+      exporters: [otlphttp/grafana-cloud]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [otlphttp/grafana-cloud]
