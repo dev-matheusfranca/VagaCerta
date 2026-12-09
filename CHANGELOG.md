@@ -5,6 +5,28 @@ Todas as mudanças relevantes do projeto ficam registradas neste arquivo.
 O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e o projeto usa
 [Versionamento Semântico](https://semver.org/lang/pt-BR/).
 
+## [0.11.0] - 2026-12-09
+
+### Adicionado
+
+- Páginas de termos de uso e política de privacidade, com aceite no cadastro do dono, no agendamento
+  e na lista de espera.
+- O dono apaga os dados de um cliente a pedido dele (LGPD); os atendimentos ficam anônimos.
+- Card para divulgar a agenda no painel: link, QR code, cartaz para imprimir e textos prontos.
+- Checklist de primeiros passos e botão de ajuda no painel (WhatsApp de `SUPPORT_WHATSAPP` ou e-mail).
+- Script `deploy/prod/funil.sh` com o funil do piloto.
+
+### Alterado
+
+- Produção mais leve: um único Postgres com um banco por serviço (os separados ficam no perfil
+  `split-db`), telemetria no Grafana Cloud por um coletor OpenTelemetry (o Grafana LGTM local fica no
+  perfil `telemetry-local`), Kafka com 256 MB de heap e servidor MCP fora da produção. Os limites de
+  memória caem de 10,8 GB para 6,9 GB.
+- A auditoria não guarda mais dados pessoais, e as cópias técnicas dos dados de clientes (outbox,
+  avisos, lista de espera e entregas de webhooks) são apagadas 30 dias depois.
+- Caminhos do site (`termos`, `privacidade`, `painel` e outros) não podem mais ser endereço de
+  estabelecimento.
+
 ## [0.10.1] - 2026-12-02
 
 ### Corrigido
