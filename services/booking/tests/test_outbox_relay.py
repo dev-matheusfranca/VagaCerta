@@ -1,4 +1,5 @@
 import asyncio
+import contextlib
 import json
 from datetime import UTC, datetime, timedelta
 
@@ -8,6 +9,7 @@ from sqlalchemy import select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from testcontainers.community.kafka import KafkaContainer
 
+from booking import outbox_relay
 from booking.models import OutboxEvent
 from booking.outbox_relay import publish_pending, purge_published, relay
 
@@ -132,3 +134,42 @@ async def test_published_events_are_purged_after_the_retention(database_url):
 
     assert purged == 1
     assert sorted(p["seq"] for p in left) == [1, 2]
+
+
+class Stop(Exception):
+    pass
+
+
+class FakeAsyncio:
+    """Substitui o `asyncio` do módulo testado: anota as esperas e para o laço na volta `turns`."""
+
+    def __init__(self, turns: int) -> None:
+        self.turns = turns
+        self.waits: list[float] = []
+
+    async def sleep(self, seconds: float) -> None:
+        self.waits.append(seconds)
+        if len(self.waits) == self.turns:
+            raise Stop
+
+
+def fake_sessionmaker():
+    return contextlib.nullcontext("session")
+
+
+async def test_purge_loop_cleans_published_events_every_hour(monkeypatch):
+    purged = []
+
+    async def purge_published(session, now):
+        purged.append(session)
+        return 0
+
+    fake = FakeAsyncio(turns=2)
+    monkeypatch.setattr(outbox_relay, "purge_published", purge_published)
+    monkeypatch.setattr(outbox_relay, "asyncio", fake)
+
+    with pytest.raises(Stop):
+        await outbox_relay.purge(fake_sessionmaker)
+
+    assert purged == ["session", "session"]
+    assert fake.waits == [3600, 3600]

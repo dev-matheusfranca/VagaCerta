@@ -712,3 +712,13 @@ async def test_only_the_owner_erases_customers(client):
     )
 
     assert response.status_code == 403
+
+
+async def test_erasing_an_unknown_customer_is_not_found(client):
+    response = await client.post(
+        f"/businesses/{BUSINESS.id}/customers/erase",
+        json={"contact": "ninguem@example.com"},
+        headers=OWNER,
+    )
+
+    assert response.status_code == 404

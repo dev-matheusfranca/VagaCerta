@@ -1,12 +1,14 @@
+import contextlib
 from datetime import UTC, datetime, time, timedelta
 from uuid import uuid4
 from zoneinfo import ZoneInfo
 
+import httpx
 import pytest
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import select, text
 
-from waitlist import saga
+from waitlist import saga, worker
 from waitlist.booking_client import Hold
 from waitlist.catalog_client import Business, Professional, Service
 from waitlist.events import FreedSlot, SlotFreed
@@ -266,3 +268,49 @@ async def test_past_days_are_purged_after_the_retention(client, session, booking
 
     assert (kept, purged) == (0, 1)
     assert (await session.scalars(select(Offer))).all() == []
+
+
+class Stop(Exception):
+    pass
+
+
+class FakeAsyncio:
+    """Substitui o `asyncio` do módulo testado: anota as esperas e para o laço na volta `turns`."""
+
+    def __init__(self, turns: int) -> None:
+        self.turns = turns
+        self.waits: list[float] = []
+
+    async def sleep(self, seconds: float) -> None:
+        self.waits.append(seconds)
+        if len(self.waits) == self.turns:
+            raise Stop
+
+
+def fake_sessionmaker():
+    return contextlib.nullcontext("session")
+
+
+async def test_worker_expires_offers_every_turn_and_purges_once_an_hour(monkeypatch):
+    purged, expired = [], []
+
+    async def purge_past(session, now):
+        purged.append(now)
+        return 0
+
+    async def expire_offers(session, booking, now, minutes):
+        expired.append(now)
+        if len(expired) == 2:
+            raise httpx.ConnectError("Booking fora do ar")
+
+    fake = FakeAsyncio(turns=3)
+    monkeypatch.setattr(saga, "purge_past", purge_past)
+    monkeypatch.setattr(saga, "expire_offers", expire_offers)
+    monkeypatch.setattr(worker, "asyncio", fake)
+
+    with pytest.raises(Stop):
+        await worker.expire_offers(fake_sessionmaker, booking=None)
+
+    assert len(expired) == 3
+    assert len(purged) == 1
+    assert fake.waits == [5, 5, 5]

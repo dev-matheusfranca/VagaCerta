@@ -1,3 +1,4 @@
+import contextlib
 from datetime import timedelta
 from pathlib import Path
 from uuid import uuid4
@@ -9,6 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from testcontainers.community.postgres import PostgresContainer
 
+from notification import scheduler
 from notification.consumer import handle_event
 from notification.events import (
     BookingCancelled,
@@ -197,3 +199,48 @@ async def test_past_bookings_are_purged_after_the_retention(session, details):
 
     assert (kept, purged) == (0, 1)
     assert await session.get(Booking, details.booking_id) is None
+
+
+class Stop(Exception):
+    pass
+
+
+class FakeAsyncio:
+    """Substitui o `asyncio` do módulo testado: anota as esperas e para o laço na volta `turns`."""
+
+    def __init__(self, turns: int) -> None:
+        self.turns = turns
+        self.waits: list[float] = []
+
+    async def sleep(self, seconds: float) -> None:
+        self.waits.append(seconds)
+        if len(self.waits) == self.turns:
+            raise Stop
+
+
+def fake_sessionmaker():
+    return contextlib.nullcontext("session")
+
+
+async def test_scheduler_sends_reminders_every_turn_and_purges_once_an_hour(monkeypatch):
+    reminded, purged = [], []
+
+    async def send_due_reminders(session, publish, now, publish_whatsapp):
+        reminded.append(now)
+        return 0
+
+    async def purge_past(session, now):
+        purged.append(now)
+        return 0
+
+    fake = FakeAsyncio(turns=2)
+    monkeypatch.setattr(scheduler, "send_due_reminders", send_due_reminders)
+    monkeypatch.setattr(scheduler, "purge_past", purge_past)
+    monkeypatch.setattr(scheduler, "asyncio", fake)
+
+    with pytest.raises(Stop):
+        await scheduler.run_scheduler(fake_sessionmaker, publish=None, publish_whatsapp=None)
+
+    assert len(reminded) == 2
+    assert purged == reminded[:1]
+    assert fake.waits == [30, 30]
