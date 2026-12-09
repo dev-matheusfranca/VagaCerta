@@ -19,7 +19,7 @@ from notification.events import (
     OfferDetails,
 )
 from notification.models import Booking
-from notification.scheduler import send_due_reminders
+from notification.scheduler import purge_past, send_due_reminders
 
 
 class Mailbox(list):
@@ -187,3 +187,13 @@ async def test_waitlist_offer_is_e_mailed(session, details):
     )
 
     assert mailbox == ["Uma vaga abriu"]
+
+
+async def test_past_bookings_are_purged_after_the_retention(session, details):
+    await handle_event(created(details), session, Mailbox(), details.starts_at - timedelta(days=3))
+
+    kept = await purge_past(session, details.ends_at + timedelta(days=29))
+    purged = await purge_past(session, details.ends_at + timedelta(days=31))
+
+    assert (kept, purged) == (0, 1)
+    assert await session.get(Booking, details.booking_id) is None

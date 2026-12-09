@@ -254,3 +254,15 @@ async def test_offer_confirmed_before_expiring_is_kept(client, session, booking)
     await saga.expire_offers(session, booking, offer.expires_at + timedelta(seconds=1), 15)
 
     assert await offers_by_email(session) == {"ana@example.com": "claimed"}
+
+
+async def test_past_days_are_purged_after_the_retention(client, session, booking):
+    await join(client, "ana@example.com")
+    await saga.handle_cancellation(cancellation(), session, booking, 15)
+    day_end = datetime.combine(TOMORROW + timedelta(days=1), time(0), TZ)
+
+    kept = await saga.purge_past(session, day_end + timedelta(days=29))
+    purged = await saga.purge_past(session, day_end + timedelta(days=31))
+
+    assert (kept, purged) == (0, 1)
+    assert (await session.scalars(select(Offer))).all() == []

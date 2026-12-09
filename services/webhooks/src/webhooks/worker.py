@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+from datetime import UTC, datetime
 from functools import partial
 
 import aio_pika
@@ -53,6 +54,13 @@ async def send(channel: AbstractChannel, sessionmaker: Sessionmaker) -> None:
                 await handle(message)
 
 
+async def purge(sessionmaker: Sessionmaker) -> None:
+    while True:
+        async with sessionmaker() as session:
+            await deliveries.purge_finished(session, datetime.now(UTC))
+        await asyncio.sleep(3600)
+
+
 async def main() -> None:
     sessionmaker = async_sessionmaker(create_async_engine(DATABASE_URL), expire_on_commit=False)
     connection = await aio_pika.connect_robust(RABBITMQ_URL)
@@ -68,7 +76,11 @@ async def main() -> None:
     )
     await consumer.start()
     try:
-        await asyncio.gather(dispatch(consumer, sessionmaker, channel), send(channel, sessionmaker))
+        await asyncio.gather(
+            dispatch(consumer, sessionmaker, channel),
+            send(channel, sessionmaker),
+            purge(sessionmaker),
+        )
     finally:
         await consumer.stop()
         await connection.close()

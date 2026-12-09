@@ -1,5 +1,6 @@
 import asyncio
 import json
+from datetime import UTC, datetime, timedelta
 
 import pytest
 from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
@@ -8,7 +9,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from testcontainers.community.kafka import KafkaContainer
 
 from booking.models import OutboxEvent
-from booking.outbox_relay import publish_pending, relay
+from booking.outbox_relay import publish_pending, purge_published, relay
 
 
 @pytest.fixture(scope="module")
@@ -114,3 +115,20 @@ async def test_events_wait_in_the_outbox_while_kafka_is_down(database_url, kafka
 
     # Um envio interrompido pode repetir um evento: os consumidores, idempotentes, descartam.
     assert [seq for seq in dict.fromkeys(seqs) if seq >= 10] == [10, 11]
+
+
+async def test_published_events_are_purged_after_the_retention(database_url):
+    sessionmaker = async_sessionmaker(create_async_engine(database_url))
+    now = datetime.now(UTC)
+    async with sessionmaker() as session:
+        await session.execute(text("TRUNCATE outbox"))
+        session.add_all(
+            OutboxEvent(topic="booking.events", key="b", payload={"seq": seq}, published_at=at)
+            for seq, at in enumerate([now - timedelta(days=31), now - timedelta(days=1), None])
+        )
+        await session.commit()
+        purged = await purge_published(session, now)
+        left = (await session.scalars(select(OutboxEvent.payload))).all()
+
+    assert purged == 1
+    assert sorted(p["seq"] for p in left) == [1, 2]

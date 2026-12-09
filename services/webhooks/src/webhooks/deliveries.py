@@ -2,7 +2,7 @@ import hashlib
 import hmac
 import json
 import logging
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -10,7 +10,7 @@ import httpx
 from aio_pika import DeliveryMode, Message
 from aio_pika.abc import AbstractChannel, AbstractIncomingMessage
 from opentelemetry import propagate, trace
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -162,3 +162,15 @@ async def handle(
     elif status == "failed":
         await publish(channel, delivery_id, DEAD_LETTER_QUEUE, failures)
     await message.ack()
+
+
+# As entregas guardam o evento inteiro, com os dados do cliente; o painel só mostra as recentes.
+RETENTION = timedelta(days=30)
+
+
+async def purge_finished(session: AsyncSession, now: datetime) -> int:
+    result = await session.execute(
+        delete(Delivery).where(Delivery.status != "pending", Delivery.updated_at < now - RETENTION)
+    )
+    await session.commit()
+    return int(result.rowcount)  # type: ignore[attr-defined]

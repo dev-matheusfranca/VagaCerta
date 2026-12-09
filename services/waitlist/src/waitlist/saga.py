@@ -1,13 +1,13 @@
-from datetime import datetime
+from datetime import datetime, timedelta
 from uuid import UUID
 
 from opentelemetry import metrics
-from sqlalchemy import exists, select
+from sqlalchemy import delete, exists, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from waitlist.booking_client import BookingClient
 from waitlist.events import SlotFreed, offer_event
-from waitlist.models import Entry, Offer, ProcessedEvent
+from waitlist.models import Entry, Offer, OutboxEvent, ProcessedEvent
 
 OFFERS = metrics.get_meter("waitlist").create_counter(
     "vagacerta.waitlist.offers",
@@ -101,3 +101,17 @@ async def expire_offers(
         else:
             settle(session, offer, "claimed", entry_status="booked")
     await session.commit()
+
+
+# A fila vale para um dia; passado ele, os contatos de quem esperou só ficam pelo prazo de retenção.
+RETENTION = timedelta(days=30)
+
+
+async def purge_past(session: AsyncSession, now: datetime) -> int:
+    cutoff = now - RETENTION
+    old_entries = select(Entry.id).where(Entry.window_end < cutoff)
+    await session.execute(delete(Offer).where(Offer.entry_id.in_(old_entries)))
+    result = await session.execute(delete(Entry).where(Entry.window_end < cutoff))
+    await session.execute(delete(OutboxEvent).where(OutboxEvent.published_at < cutoff))
+    await session.commit()
+    return int(result.rowcount)  # type: ignore[attr-defined]

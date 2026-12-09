@@ -1,7 +1,7 @@
 import asyncio
 import json
 import logging
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
 import httpx
 from aiokafka import AIOKafkaConsumer, AIOKafkaProducer
@@ -44,10 +44,16 @@ async def consume_cancellations(
 
 
 async def expire_offers(sessionmaker: Sessionmaker, booking: BookingClient) -> None:
+    last_purge = datetime.min.replace(tzinfo=UTC)
     while True:
+        now = datetime.now(UTC)
+        if now - last_purge > timedelta(hours=1):
+            async with sessionmaker() as session:
+                await saga.purge_past(session, now)
+            last_purge = now
         try:
             async with sessionmaker() as session:
-                await saga.expire_offers(session, booking, datetime.now(UTC), OFFER_MINUTES)
+                await saga.expire_offers(session, booking, now, OFFER_MINUTES)
         except httpx.HTTPError:
             # O Booking fora do ar só adia a expiração: a próxima volta tenta de novo.
             logger.warning("Booking indisponível ao expirar ofertas", exc_info=True)

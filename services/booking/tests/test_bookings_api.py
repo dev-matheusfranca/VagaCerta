@@ -644,3 +644,71 @@ async def test_customers_are_grouped_by_contact(app, client):
         ("Maria Silva", 2, 0),
         ("Paciente Antigo", 1, 1),
     ]
+
+
+async def test_owner_erases_a_customer_and_keeps_the_history_anonymous(app, client):
+    visit = await past_visit(app)
+    await client.post(f"/bookings/{visit.id}/outcome", json={"outcome": "completed"}, headers=OWNER)
+    async with app.state.sessionmaker() as session:
+        session.add(
+            OutboxEvent(
+                topic="booking.events",
+                key=str(visit.id),
+                payload={
+                    "type": "booking.created",
+                    "data": {
+                        "booking_id": str(visit.id),
+                        "customer_name": "Paciente Antigo",
+                        "customer_email": "antigo@example.com",
+                        "customer_phone": None,
+                    },
+                },
+            )
+        )
+        await session.commit()
+
+    response = await client.post(
+        f"/businesses/{BUSINESS.id}/customers/erase",
+        json={"contact": "ANTIGO@example.com"},
+        headers=OWNER,
+    )
+
+    assert response.status_code == 204
+    async with app.state.sessionmaker() as session:
+        erased = await session.get(Booking, visit.id)
+        events = await session.scalars(select(OutboxEvent).where(OutboxEvent.key == str(visit.id)))
+        data = [event.payload["data"] for event in events]
+    assert (erased.customer_name, erased.customer_email, erased.customer_phone) == (
+        "Cliente removido",
+        None,
+        None,
+    )
+    assert erased.status == "completed"
+    assert {"booking_id": str(visit.id)} in data
+    assert not any(key.startswith("customer_") for item in data for key in item)
+    customers = await client.get(f"/businesses/{BUSINESS.id}/customers", headers=OWNER)
+    assert customers.json() == []
+
+
+async def test_customer_with_upcoming_booking_is_not_erased(client):
+    await client.post("/bookings", json=booking(9))
+
+    response = await client.post(
+        f"/businesses/{BUSINESS.id}/customers/erase",
+        json={"contact": "maria@example.com"},
+        headers=OWNER,
+    )
+
+    assert response.status_code == 409
+
+
+async def test_only_the_owner_erases_customers(client):
+    other = token("owner", businesses=(str(uuid4()),))
+
+    response = await client.post(
+        f"/businesses/{BUSINESS.id}/customers/erase",
+        json={"contact": "x@example.com"},
+        headers=other,
+    )
+
+    assert response.status_code == 403

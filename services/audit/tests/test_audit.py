@@ -129,3 +129,14 @@ async def test_the_owner_follows_what_happened_to_a_booking(session, client):
         "booking.cancelled",
     ]
     assert (stranger.status_code, unknown.status_code) == (403, 404)
+
+
+async def test_personal_data_stays_out_of_the_log(session):
+    created = event("booking.created")
+    personal = {"customer_name": "Maria", "customer_email": "m@x.com", "customer_phone": None}
+    created["data"] |= personal
+
+    await record(session, "booking.events", created)
+
+    stored = await session.scalar(select(AuditRecord))
+    assert stored.payload["data"] == {"booking_id": str(BOOKING), "business_id": str(BUSINESS)}

@@ -179,3 +179,18 @@ async def test_unsubscribing_removes_the_deliveries(client, session):
 
     assert response.status_code == 204
     assert await session.get(Subscription, created["id"]) is None
+
+
+async def test_finished_deliveries_are_purged_after_the_retention(client, session):
+    await subscribe(client)
+    [old, recent] = [await deliveries.fan_out(session, event()) for _ in range(2)]
+    now = datetime.now(UTC)
+    for ids, status, at in ((old, "delivered", now - timedelta(days=31)), (recent, "failed", now)):
+        delivery = await session.get(Delivery, ids[0])
+        delivery.status, delivery.updated_at = status, at
+    await session.commit()
+
+    purged = await deliveries.purge_finished(session, now)
+
+    assert purged == 1
+    assert await session.get(Delivery, recent[0]) is not None

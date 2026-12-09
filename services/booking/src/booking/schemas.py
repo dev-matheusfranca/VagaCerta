@@ -79,6 +79,11 @@ class Block(BlockIn):
     id: UUID
 
 
+class CustomerErasureIn(BaseModel):
+    # O mesmo contato que identifica o cliente na lista: e-mail ou, sem ele, o telefone.
+    contact: str = Field(min_length=3, max_length=254)
+
+
 class Customer(BaseModel):
     name: str
     email: str | None
