@@ -168,3 +168,33 @@ Ainda por verificar, porque dependem de contas externas ou de um servidor de sta
 - [ ] Primeiro `up` com `docker-compose.prod.yml`: `keycloak-config.sh`, Keycloak em modo `start` com
       Postgres, certificado do Let's Encrypt e validação dos alertas pelo Grafana.
 - [ ] Contrato Pact Booking → Catalog com os campos das regras da agenda.
+
+## Próxima fase: do piloto à venda (09/12/2026)
+
+Ordem combinada. Os itens que dependem de CNPJ, jurídico e contas externas estão em
+[melhorias.md](melhorias.md) e andam em paralelo.
+
+1. [ ] Ambiente de desenvolvimento: Docker Desktop e language servers (Pyright, TypeScript e Vue).
+2. [ ] **Produção mais leve** (`feature/enxugar-producao`), sem mudar a arquitetura:
+   - [x] Um Postgres só, com um banco por serviço; os nomes `<banco>-db` viram apelidos dele.
+   - [x] Telemetria no Grafana Cloud com um coletor leve na VPS (perfil `telemetry-cloud`), e o Grafana
+         LGTM local como alternativa (perfil `telemetry-local`).
+   - [x] Kafka com 256 MB de heap e limite de 512 MB.
+   - [x] Assistente e servidor MCP fora da produção.
+   - [ ] Medir com `docker stats` no staging e decidir o tamanho da VPS.
+3. [ ] Staging numa VPS: domínio, HTTPS, SMTP com SPF/DKIM/DMARC, backup, alertas no Grafana Cloud e o
+       teste de carga (`load/booking.js`) contra ele.
+4. [ ] Asaas sandbox de ponta a ponta e o contrato Pact Booking → Catalog com as regras da agenda.
+5. [x] LGPD mínima: termos e política de privacidade (`/termos` e `/privacidade`, com a razão social e o
+       CNPJ a preencher em `web/src/config.ts`), aceite no cadastro do dono (Keycloak) e no agendamento e
+       na lista de espera, exclusão dos dados de um cliente pelo painel, auditoria sem dados pessoais e
+       cópias técnicas apagadas depois de 30 dias. Falta revisão de um advogado.
+6. [x] Kit de divulgação no painel (link, QR code, cartaz, textos para Instagram e WhatsApp), checklist de
+       primeiros passos e botão de ajuda (`SUPPORT_WHATSAPP`).
+7. [x] Funil do produto (`deploy/prod/funil.sh`). A importação de clientes fica para depois do piloto: sem
+       uma ação que use a lista importada (convite, campanha), ela só ocuparia espaço.
+8. [ ] Piloto com 5 a 10 barbearias, medindo faltas e uso semanal.
+9. [ ] Depois do piloto: sinal por Pix, cobrança em produção e divulgação paga.
+
+Mais tarde, se o custo da VPS pesar: workers dentro do processo da própria API e, depois, um monólito
+modular com as mesmas fronteiras entre módulos.
